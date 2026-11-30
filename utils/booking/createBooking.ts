@@ -13,6 +13,16 @@ import type { Package, PackageDayMode } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
 import { toDbSession } from "@/schemas/sessionSchema";
 import type { RegionId, TimeSlot } from "@/schemas/settingSchema";
+
+/** Pricing never reads the phone, so stored contacts (phone optional) are accepted. */
+export type BookingQuotationInput = Omit<CreateBookingRequest, "contact"> & {
+  contact: {
+    name: string;
+    email: string;
+    mobile?: string;
+    country_code?: string;
+  };
+};
 import { getFreelancerByUsername } from "@/utils/users";
 import {
   applyDiscountedTotal,
@@ -169,7 +179,7 @@ async function resolveEventSessionStyle(
 
 /** Bookings made before multi-session events: several events, one session each. */
 function validateLegacyPackageSelection(
-  input: CreateBookingRequest,
+  input: BookingQuotationInput,
   packagesById: Map<string, Package>
 ) {
   if (input.packageIds.length === 0) {
@@ -211,7 +221,7 @@ function validateLegacyPackageSelection(
  * dates following the event's day rule. Returns the sessions in event order, named by the event.
  */
 function validateEventSessions(
-  input: CreateBookingRequest,
+  input: BookingQuotationInput,
   packageId: string,
   pkg: Package,
   timeSlots: TimeSlot[]
@@ -299,7 +309,7 @@ async function resolveSelectedAddOns(
 
 export async function resolveBookingQuotation(
   freelancerUserId: string,
-  input: CreateBookingRequest,
+  input: BookingQuotationInput,
   options?: {
     relaxPaymentDeadline?: boolean;
     discountedTotalRm?: number;

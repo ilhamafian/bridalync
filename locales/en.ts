@@ -141,6 +141,7 @@ export const en: Locale = {
     "Make sure this number is correct. We will use it to reach you.",
   phoneConfirmCancel: "Change number",
   phoneConfirmConfirm: "Yes, it's correct",
+  invalidPhone: "Enter a valid phone number.",
   email: "Email",
   emailPlaceholder: "your@email.com",
   instagramUsername: "Instagram username",

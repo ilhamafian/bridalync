@@ -12,7 +12,6 @@ import {
   rescheduleSessionSchema,
   updateBookingStatusSchema,
   type Booking,
-  type CreateBookingRequest,
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
 import { isOnboardingComplete } from "@/schemas/userSchema";
@@ -24,7 +23,10 @@ import {
   resolveManualBookingParty,
   resolveOptionalInstagram,
 } from "@/utils/booking/clientInfo";
-import { resolveBookingQuotation } from "@/utils/booking/createBooking";
+import {
+  resolveBookingQuotation,
+  type BookingQuotationInput,
+} from "@/utils/booking/createBooking";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
 import { normalizeSessionDate } from "@/utils/booking/availability";
 import { GOOGLE_IMPORT_PACKAGE_ID } from "@/utils/google/calendar";
@@ -292,7 +294,7 @@ export async function PATCH(
           );
         }
 
-        const quotationInput: CreateBookingRequest = {
+        const quotationInput: BookingQuotationInput = {
           freelancerUsername: existing.freelancerUsername,
           intent: "booking",
           contact: data.contact ?? existing.contact,

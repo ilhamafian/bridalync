@@ -9,6 +9,7 @@ import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
 import {
   DEFAULT_COUNTRY_CODE,
+  isValidPhoneNumber,
   PhoneNumberInput,
 } from "@/components/PhoneNumberInput";
 import { Button } from "@/components/ui/button";
@@ -1033,6 +1034,13 @@ export function BookingForm({
       return { error: "Client email is required." };
     }
 
+    if (
+      !form.contact_country_code.trim() ||
+      !isValidPhoneNumber(form.contact_mobile)
+    ) {
+      return { error: "Enter a valid phone number." };
+    }
+
     const instagram = normalizeInstagramUsername(form.instagram);
     if (instagram && !isValidInstagramUsername(instagram)) {
       return { error: "Enter a valid Instagram username." };
@@ -1209,8 +1217,8 @@ export function BookingForm({
         contact: {
           name: contactName,
           email: form.contact_email.trim(),
-          mobile: form.contact_mobile.trim() || undefined,
-          country_code: form.contact_country_code || undefined,
+          mobile: form.contact_mobile.trim(),
+          country_code: form.contact_country_code,
         },
         pax: form.pax,
         party: [

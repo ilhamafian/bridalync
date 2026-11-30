@@ -2,6 +2,7 @@
 
 import { BookingAddOnPicker } from "@/components/BookingAddOnPicker";
 import { BookingContactForm } from "@/components/BookingContactForm";
+import { isValidPhoneNumber } from "@/components/PhoneNumberInput";
 import {
   BookingClientInfoForm,
   type MoodboardPhoto,
@@ -1218,6 +1219,8 @@ export default function ClientPage() {
   const contactDetailsValid =
     contact.name.trim().length > 0 &&
     contact.email.trim().length > 0 &&
+    Boolean(contact.country_code?.trim()) &&
+    isValidPhoneNumber(contact.mobile ?? "") &&
     party.length === pax &&
     party.every(
       (member) =>
@@ -1755,6 +1758,14 @@ export default function ClientPage() {
 
   async function handlePay(receipt?: File | null) {
     if (isPaying || !selectedPackageId || !allSessionsScheduled) {
+      return;
+    }
+
+    if (
+      !contact.country_code?.trim() ||
+      !isValidPhoneNumber(contact.mobile ?? "")
+    ) {
+      setPaymentError(t.invalidPhone);
       return;
     }
 
@@ -2675,7 +2686,9 @@ export default function ClientPage() {
                   <AlertDialogFooter>
                     <AlertDialogCancel>{t.phoneConfirmCancel}</AlertDialogCancel>
                     <AlertDialogAction
+                      disabled={!isValidPhoneNumber(contact.mobile ?? "")}
                       onClick={() => {
+                        if (!isValidPhoneNumber(contact.mobile ?? "")) return;
                         setPhoneConfirmOpen(false);
                         goToNextStep();
                       }}

@@ -20,6 +20,24 @@ export const bookingContactSchema = z.object({
   country_code: z.string().optional(),
 });
 
+/**
+ * Contact written on a Bridalync booking. Stored bookings stay on
+ * `bookingContactSchema` so older rows and Google Calendar imports still load.
+ */
+export const bookingContactInputSchema = bookingContactSchema.extend({
+  country_code: z
+    .string()
+    .trim()
+    .regex(/^\+\d{1,4}$/, "Choose a country code"),
+  mobile: z
+    .string()
+    .trim()
+    .transform((value) => value.replace(/\D/g, ""))
+    .refine((digits) => digits.length >= 8 && digits.length <= 15, {
+      message: "Enter a valid phone number",
+    }),
+});
+
 /** Total people on a booking (booker included). */
 export const MAX_BOOKING_PAX = 10;
 
@@ -259,7 +277,7 @@ export const createBookingRequestSchema = z
   .object({
     freelancerUsername: z.string().min(1),
     intent: z.enum(["booking", "enquiry"]).default("booking"),
-    contact: bookingContactSchema,
+    contact: bookingContactInputSchema,
     /** Total people including the booker. Missing = 1. */
     pax: bookingPaxSchema.optional(),
     /**
@@ -407,7 +425,7 @@ export const bookingStatusSchema = bookingSchema.shape.status;
 
 /** Base object only — refinements live on the exported schemas so `.partial()` still works. */
 const manualBookingInputObjectSchema = z.object({
-  contact: bookingContactSchema,
+  contact: bookingContactInputSchema,
   /** Total people including the booker. Missing = 1. */
   pax: bookingPaxSchema.optional(),
   /**
@@ -488,7 +506,7 @@ export type ManualBookingInput = z.infer<typeof manualBookingInputSchema>;
 export const dashboardBookingUpdateSchema = manualBookingInputObjectSchema
   .partial()
   .extend({
-    contact: bookingContactSchema.optional(),
+    contact: bookingContactInputSchema.optional(),
     sessions: z.array(bookingSessionInputSchema).min(1).optional(),
   })
   .superRefine((value, ctx) => {

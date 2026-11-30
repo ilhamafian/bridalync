@@ -137,6 +137,7 @@ export const ms = {
     "Pastikan nombor ini betul. Kami akan menggunakannya untuk menghubungi anda.",
   phoneConfirmCancel: "Tukar nombor",
   phoneConfirmConfirm: "Ya, nombor ini betul",
+  invalidPhone: "Masukkan nombor telefon yang sah.",
   email: "E-mel",
   emailPlaceholder: "emel@anda.com",
   instagramUsername: "Nama pengguna Instagram",

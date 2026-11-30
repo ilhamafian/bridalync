@@ -4,7 +4,7 @@ import { z } from "zod";
 import { bookingModel } from "@/models/Booking";
 import { SettingModel } from "@/models/Setting";
 import {
-  bookingContactSchema,
+  bookingContactInputSchema,
   bookingSchema,
   partyMemberInputSchema,
   type Booking,
@@ -29,7 +29,7 @@ import { runAfterResponse } from "@/utils/runAfterResponse";
 
 const clientDetailsUpdateSchema = z.object({
   client: z.string().min(1),
-  contact: bookingContactSchema,
+  contact: bookingContactInputSchema,
   party: z
     .array(
       partyMemberInputSchema.extend({

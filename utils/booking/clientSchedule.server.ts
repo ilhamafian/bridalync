@@ -8,7 +8,10 @@ import {
   retainedRm,
 } from "@/utils/booking/clientEdits";
 import { getBookingPax } from "@/utils/booking/clientInfo";
-import { resolveBookingQuotation } from "@/utils/booking/createBooking";
+import {
+  resolveBookingQuotation,
+  type BookingQuotationInput,
+} from "@/utils/booking/createBooking";
 import { roundSen, type BookingQuotationSummary } from "@/utils/booking/pricing";
 
 export type ScheduleSessionChange = {
@@ -95,7 +98,7 @@ export async function quoteClientSchedule(
   });
 
   const paymentOption = booking.paymentOption ?? "deposit";
-  const input: CreateBookingRequest = {
+  const input: BookingQuotationInput = {
     freelancerUsername: booking.freelancerUsername,
     intent: "booking",
     contact: booking.contact,

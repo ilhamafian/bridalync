@@ -8,6 +8,10 @@ import {
   type MoodboardPhoto,
 } from "@/components/booking/BookingClientInfoForm";
 import { BookingContactForm } from "@/components/BookingContactForm";
+import {
+  DEFAULT_COUNTRY_CODE,
+  isValidPhoneNumber,
+} from "@/components/PhoneNumberInput";
 import { useLocale } from "@/components/LocaleProvider";
 import {
   AlertDialog,
@@ -170,7 +174,7 @@ export function ClientBookingManage({
     name: booking.contact.name,
     email: booking.contact.email,
     mobile: booking.contact.mobile ?? "",
-    country_code: booking.contact.country_code ?? "",
+    country_code: booking.contact.country_code || DEFAULT_COUNTRY_CODE,
   });
   const [party, setParty] = useState<PartyDraft[]>(() => partyDrafts(booking));
   const [drafts, setDrafts] = useState<SessionDraft[]>(() => sessionDrafts(booking));
@@ -226,7 +230,7 @@ export function ClientBookingManage({
       name: booking.contact.name,
       email: booking.contact.email,
       mobile: booking.contact.mobile ?? "",
-      country_code: booking.contact.country_code ?? "",
+      country_code: booking.contact.country_code || DEFAULT_COUNTRY_CODE,
     });
     setParty(partyDrafts(booking));
     setError(null);
@@ -313,6 +317,12 @@ export function ClientBookingManage({
       setError(t.couldNotSaveDetails);
       return;
     }
+    const mobile = contact.mobile?.trim() ?? "";
+    const countryCode = contact.country_code?.trim() ?? "";
+    if (!countryCode || !isValidPhoneNumber(mobile)) {
+      setError(t.invalidPhone);
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -368,12 +378,8 @@ export function ClientBookingManage({
           contact: {
             name: contact.name.trim(),
             email: contact.email.trim(),
-            ...(contact.mobile?.trim()
-              ? {
-                  mobile: contact.mobile.trim(),
-                  country_code: contact.country_code,
-                }
-              : {}),
+            mobile,
+            country_code: countryCode,
           },
           party: members,
         }),
