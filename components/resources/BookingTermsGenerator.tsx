@@ -479,10 +479,11 @@ function SignedOutPanel() {
   return (
     <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
       <p className="text-sm leading-relaxed text-zinc-200">
-        Clients agree to these terms before they confirm a booking on
-        Bridalync.
+        Bridalync is the all-in-one system for glam teams in Malaysia. Bookings,
+        payments, and these terms live in one place, ready when a client
+        confirms with you.
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="mt-3">
         <button type="button" onClick={openWaitlist} className="rounded-full">
           <LiquidGlass
             tint={0.2}
@@ -492,9 +493,6 @@ function SignedOutPanel() {
             Join the waitlist
           </LiquidGlass>
         </button>
-        <Link href="/auth" className="text-sm text-white underline">
-          Log in
-        </Link>
       </div>
     </div>
   );
