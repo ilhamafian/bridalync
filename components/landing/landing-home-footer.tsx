@@ -11,6 +11,7 @@ const footerLinks = [
       { href: "/#solution", label: "Solution" },
       { href: "/#faq", label: "FAQ" },
       { href: "/#waitlist", label: "Waitlist" },
+      { href: "/resources", label: "Resources" },
     ],
   },
   {

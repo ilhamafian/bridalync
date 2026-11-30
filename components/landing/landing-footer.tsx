@@ -17,6 +17,7 @@ const footerLinks = {
   ],
   Company: [
     { href: "/about", label: "About" },
+    { href: "/resources", label: "Resources" },
     { href: LEGAL_URLS.privacy, label: "Privacy Policy" },
     { href: LEGAL_URLS.terms, label: "Terms of Service" },
   ],

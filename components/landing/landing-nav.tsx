@@ -23,6 +23,7 @@ const navItems = [
   { name: "Solution", link: "/#solution" },
   { name: "FAQ", link: "/#faq" },
   { name: "About Us", link: "/about" },
+  { name: "Resources", link: "/resources" },
 ];
 
 const GLASS_SHADOW =
