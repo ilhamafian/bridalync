@@ -243,6 +243,11 @@ export function BlockSlotsPage({
                     return (
                       <label
                         key={key}
+                        onMouseDown={(event) => {
+                          // A click focuses the checkbox, and the browser then
+                          // scrolls that control into view — back to the top.
+                          event.preventDefault();
+                        }}
                         className={cn(
                           settingsRowClassName,
                           disabled

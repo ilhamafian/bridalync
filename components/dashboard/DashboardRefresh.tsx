@@ -301,12 +301,16 @@ function PullToRefresh({
 
       <div
         className={cn(
-          "will-change-transform",
+          (pull !== 0 || refreshing) && "will-change-transform",
           !refreshing &&
             pull === 0 &&
             "transition-transform duration-200 ease-out"
         )}
-        style={{ transform: `translate3d(0, ${pull}px, 0)` }}
+        style={
+          pull !== 0 || refreshing
+            ? { transform: `translate3d(0, ${pull}px, 0)` }
+            : undefined
+        }
       >
         {children}
       </div>

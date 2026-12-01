@@ -185,13 +185,14 @@ function CalendarDayButton({
   day,
   modifiers,
   locale,
+  onMouseDown,
   ...props
 }: React.ComponentProps<typeof DayButton> & { locale?: Partial<Locale> }) {
   const defaultClassNames = getDefaultClassNames()
 
   const ref = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => {
-    if (modifiers.focused) ref.current?.focus()
+    if (modifiers.focused) ref.current?.focus({ preventScroll: true })
   }, [modifiers.focused])
 
   return (
@@ -215,6 +216,11 @@ function CalendarDayButton({
         className
       )}
       {...props}
+      onMouseDown={(event) => {
+        // Focusing the day scrolls the dashboard back to the top.
+        event.preventDefault()
+        onMouseDown?.(event)
+      }}
     />
   )
 }
