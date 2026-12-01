@@ -159,9 +159,15 @@ export const EVENTS_SETTINGS_HREF = "/dashboard/settings/events";
 
 export function buildCatalogEditorHref(
   type: CatalogEditorTarget["type"],
-  id: string | null
+  id: string | null,
+  /** Prefill a new editor from this item. Ignored when `id` is set. */
+  duplicateId?: string | null
 ) {
-  return `${EVENTS_SETTINGS_HREF}/${type}/${id ? encodeURIComponent(id) : "new"}`;
+  const path = `${EVENTS_SETTINGS_HREF}/${type}/${id ? encodeURIComponent(id) : "new"}`;
+  if (!id && duplicateId) {
+    return `${path}?duplicate=${encodeURIComponent(duplicateId)}`;
+  }
+  return path;
 }
 
 /** `/dashboard/settings/events/(event|style)/(new|[id])`, else null. */

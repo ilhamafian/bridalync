@@ -95,6 +95,7 @@ function parseOptionalNumber(value: string) {
 /** Add (`pkg` null) or edit an event on its own page; remount with a new `key` to reset. */
 export function EventEditorPage({
   pkg,
+  draft = null,
   notFound,
   nextOrder,
   chargeBy,
@@ -104,6 +105,8 @@ export function EventEditorPage({
   onSaved,
 }: {
   pkg: PackageItem | null;
+  /** Seeds a new event (duplicate). Ignored while editing. */
+  draft?: PackageItem | null;
   /** Editing an id that doesn't exist. */
   notFound: boolean;
   nextOrder: number;
@@ -114,7 +117,7 @@ export function EventEditorPage({
   styleTerms: StyleTerms;
   onSaved: (saved: PackageItem) => void;
 }) {
-  const [form, setForm] = useState(() => toForm(pkg));
+  const [form, setForm] = useState(() => toForm(pkg ?? draft));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -68,6 +68,7 @@ function toRows(style: StyleItem | null): VariantRow[] {
 /** Add (`style` null) or edit a style category on its own page; remount with a new `key` to reset. */
 export function StyleEditorPage({
   style,
+  draft = null,
   notFound,
   nextOrder,
   chargeBy,
@@ -75,6 +76,8 @@ export function StyleEditorPage({
   onSaved,
 }: {
   style: StyleItem | null;
+  /** Seeds a new category (duplicate). Ignored while editing. */
+  draft?: StyleItem | null;
   /** Editing an id that doesn't exist. */
   notFound: boolean;
   nextOrder: number;
@@ -82,8 +85,9 @@ export function StyleEditorPage({
   styleTerms: StyleTerms;
   onSaved: (saved: StyleItem) => void;
 }) {
-  const [name, setName] = useState(style?.name ?? "");
-  const [variants, setVariants] = useState(() => toRows(style));
+  const seed = style ?? draft;
+  const [name, setName] = useState(seed?.name ?? "");
+  const [variants, setVariants] = useState(() => toRows(seed));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import {
+  IconCopy,
   IconEye,
   IconEyeOff,
   IconGift,
@@ -172,6 +173,17 @@ function describeRegionPriceRange(
     : `${formatRm(range.min)} – ${formatRm(range.max)}`;
 }
 
+/** Next unused "Name copy" / "Name copy 2" so a duplicate stays distinct. */
+function duplicateName(name: string, existing: string[]) {
+  const stripped = name.trim().replace(/ copy(?: \d+)?$/, "");
+  const taken = new Set(existing);
+  const first = `${stripped} copy`;
+  if (!taken.has(first)) return first;
+  let n = 2;
+  while (taken.has(`${stripped} copy ${n}`)) n += 1;
+  return `${stripped} copy ${n}`;
+}
+
 function describeEventSessions(pkg: PackageItem) {
   const sessions = getEventSessions(pkg);
   if (sessions.length === 1) return sessions[0].name;
@@ -218,6 +230,7 @@ function CatalogItemCard({
   description,
   footer,
   onEdit,
+  onDuplicate,
   onDelete,
   children,
 }: {
@@ -226,6 +239,7 @@ function CatalogItemCard({
   description: string;
   footer?: string;
   onEdit: () => void;
+  onDuplicate: () => void;
   onDelete: () => void;
   children?: React.ReactNode;
 }) {
@@ -247,6 +261,14 @@ function CatalogItemCard({
             aria-label={`Edit ${title}`}
           >
             <IconPencil />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onDuplicate}
+            aria-label={`Duplicate ${title}`}
+          >
+            <IconCopy />
           </Button>
           <Button
             variant="ghost"
@@ -320,11 +342,29 @@ export function PackagesManager({
     }
   }
 
-  function openEditor(type: "event" | "style", id: string | null) {
+  function openEditor(
+    type: "event" | "style",
+    id: string | null,
+    duplicateId?: string
+  ) {
     setTab(type === "event" ? "packages" : "styles");
     setError(null);
     openedEditorFromList.current = true;
-    router.push(buildCatalogEditorHref(type, id), { scroll: false });
+    router.push(buildCatalogEditorHref(type, id, duplicateId), { scroll: false });
+  }
+
+  function duplicateAddOn(addOn: AddOnItem) {
+    setEditingAddOnId(null);
+    setAddOnForm({
+      name: duplicateName(
+        addOn.name,
+        addOns.map((item) => item.name)
+      ),
+      description: addOn.description ?? "",
+      price: addOn.price.toString(),
+    });
+    setError(null);
+    setSheetOpen(true);
   }
 
   /**
@@ -597,10 +637,24 @@ export function PackagesManager({
     const pkg = editor.id
       ? (packages.find((item) => item._id === editor.id) ?? null)
       : null;
+    const duplicateId = editor.id ? null : searchParams.get("duplicate");
+    const source = duplicateId
+      ? packages.find((item) => item._id === duplicateId)
+      : undefined;
+    const draft = source
+      ? {
+          ...source,
+          name: duplicateName(
+            source.name,
+            packages.map((item) => item.name)
+          ),
+        }
+      : null;
     return (
       <EventEditorPage
-        key={editor.id ?? "new"}
+        key={editor.id ?? (duplicateId ? `copy-${duplicateId}` : "new")}
         pkg={pkg}
+        draft={draft}
         notFound={editor.id !== null && !pkg}
         nextOrder={packages.length}
         chargeBy={chargeBy}
@@ -616,10 +670,24 @@ export function PackagesManager({
     const style = editor.id
       ? (styles.find((item) => item._id === editor.id) ?? null)
       : null;
+    const duplicateId = editor.id ? null : searchParams.get("duplicate");
+    const source = duplicateId
+      ? styles.find((item) => item._id === duplicateId)
+      : undefined;
+    const draft = source
+      ? {
+          ...source,
+          name: duplicateName(
+            source.name,
+            styles.map((item) => item.name)
+          ),
+        }
+      : null;
     return (
       <StyleEditorPage
-        key={editor.id ?? "new"}
+        key={editor.id ?? (duplicateId ? `copy-${duplicateId}` : "new")}
         style={style}
+        draft={draft}
         notFound={editor.id !== null && !style}
         nextOrder={styles.length}
         chargeBy={chargeBy}
@@ -702,6 +770,7 @@ export function PackagesManager({
                   )}
                   footer={describeEventSessions(pkg)}
                   onEdit={() => openEditor("event", pkg._id)}
+                  onDuplicate={() => openEditor("event", null, pkg._id)}
                   onDelete={() =>
                     setDeleteTarget({
                       type: "package",
@@ -738,6 +807,7 @@ export function PackagesManager({
                     style.variants.length === 1 ? "" : "s"
                   }`}
                   onEdit={() => openEditor("style", style._id)}
+                  onDuplicate={() => openEditor("style", null, style._id)}
                   onDelete={() =>
                     setDeleteTarget({
                       type: "style",
@@ -846,6 +916,7 @@ export function PackagesManager({
                   description={`+${formatRm(addOn.price)}`}
                   footer={addOn.description}
                   onEdit={() => openAddOnSheet(addOn)}
+                  onDuplicate={() => duplicateAddOn(addOn)}
                   onDelete={() =>
                     setDeleteTarget({
                       type: "addon",
