@@ -446,6 +446,19 @@ export function SettingsManager({
   }
 
   async function saveChargeBy() {
+    if (
+      chargeBy === "style" &&
+      settings.travel.enabled &&
+      settings.travel.mode === "region"
+    ) {
+      setSectionError((current) => ({
+        ...current,
+        charge_by:
+          "Travel is priced by state, so clients are charged by event. Switch the travel fee to distance before charging by style.",
+      }));
+      return;
+    }
+
     const roleChanged = role !== null && role !== savedRole;
     if (roleChanged) {
       clearSectionFeedback("charge_by");
@@ -464,14 +477,24 @@ export function SettingsManager({
   }
 
   async function saveTravel() {
-    const result = travelForm.buildTravel(settings.charge_by);
+    const result = travelForm.buildTravel();
     if ("error" in result) {
       setSectionError((current) => ({ ...current, travel: result.error }));
       return;
     }
-    const saved = await patchSettings("travel", { travel: result.travel });
+    const switchesToEvent =
+      result.travel.enabled &&
+      result.travel.mode === "region" &&
+      settings.charge_by !== "package";
+    const saved = await patchSettings("travel", {
+      travel: result.travel,
+      ...(switchesToEvent ? { charge_by: "package" } : {}),
+    });
     if (saved) {
       onTravelChange?.(saved.travel);
+      if (saved.charge_by !== settings.charge_by) {
+        onChargeByChange?.(saved.charge_by);
+      }
       router.refresh();
     }
   }
@@ -771,6 +794,12 @@ export function SettingsManager({
           <p className="text-xs text-muted-foreground">
             Changing this resets your default time slots.
           </p>
+          {settings.travel.enabled && settings.travel.mode === "region" ? (
+            <p className="text-xs text-muted-foreground">
+              Travel is priced by state, so clients are charged by event. Switch
+              the travel fee to distance to charge by {styleTerms.one}.
+            </p>
+          ) : null}
         </SettingsSection>
         <SettingsSection title="Your role">
           <GlassRadioGroup

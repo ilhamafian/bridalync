@@ -44,9 +44,9 @@ export const travelSettingSchema = z.object({
   /** Base for distance mode; region mode keeps whatever is stored. */
   location: addressSchema,
   /**
-   * Charging by event always uses `per_event` (each event's own price per state).
-   * `fixed` is only for stylists who charge by style: one price per state, added on.
-   * Missing = fixed.
+   * By state saves `per_event` and switches `charge_by` to event. Each event
+   * then has its own price per state. `fixed` remains only on accounts saved
+   * before that switch. Missing = fixed.
    */
   region_mode: travelRegionModeSchema.optional(),
   region_prices: regionPricesSchema.optional(),

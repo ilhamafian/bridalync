@@ -209,6 +209,22 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    if (
+      parsed.data.charge_by === "style" &&
+      existing.travel.enabled &&
+      existing.travel.mode === "region" &&
+      parsed.data.travel?.mode !== "distance" &&
+      parsed.data.travel?.enabled !== false
+    ) {
+      return createResponse(
+        {
+          error:
+            "Travel is priced by state, so clients are charged by event. Switch the travel fee to distance before charging by style.",
+        },
+        400
+      );
+    }
+
     if (parsed.data.max_booking_year !== undefined) {
       const currentYear = getCurrentBookingYear();
       const nextYear = currentYear + 1;
@@ -241,6 +257,11 @@ export async function PATCH(req: NextRequest) {
     }
 
     const update = mergeSettingsUpdate(existing, parsed.data);
+
+    if (update.travel?.enabled && update.travel.mode === "region") {
+      update.travel = { ...update.travel, region_mode: "per_event" };
+      update.charge_by = "package";
+    }
 
     if (
       update.travel?.accommodation_by === "client" &&

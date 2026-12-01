@@ -448,8 +448,11 @@ function OnboardingPageContent() {
       return;
     }
 
-    const chargeBy = getDefaultChargeBy(selectedRole);
-    const result = travelForm.buildTravel(chargeBy);
+    const chargeBy =
+      travelForm.enabled && travelForm.mode === "region"
+        ? "package"
+        : getDefaultChargeBy(selectedRole);
+    const result = travelForm.buildTravel();
     if ("error" in result) {
       setError(result.error);
       return;

@@ -14,7 +14,6 @@ import {
 
 import { IconBadge, RowText, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
-import { RegionPriceList } from "@/components/RegionPriceList";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,13 +26,7 @@ import type {
   TravelMode,
   TravelSetting,
 } from "@/schemas/settingSchema";
-import {
-  getRegionLabel,
-  MALAYSIA_REGIONS,
-  parseRegionPriceInputs,
-  toRegionPriceInputs,
-  type RegionPriceInputs,
-} from "@/utils/booking/regions";
+import { getRegionLabel, MALAYSIA_REGIONS } from "@/utils/booking/regions";
 import { LONG_DISTANCE_THRESHOLD_KM } from "@/utils/booking/travel";
 import type { StyleTerms } from "@/utils/styleTerms";
 
@@ -74,9 +67,6 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     savedLocation(initial)
   );
   const [mode, setMode] = useState<TravelMode>(initial.mode ?? "distance");
-  const [regionPrices, setRegionPrices] = useState<RegionPriceInputs>(() =>
-    toRegionPriceInputs(initial.region_prices)
-  );
   const [accommodationBy, setAccommodationBy] = useState<AccommodationProvider>(
     initial.accommodation_by ?? "self"
   );
@@ -113,7 +103,6 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     setLongDistanceRatePerKm(String(next.long_distance_rate_per_km ?? ""));
     setLocation(savedLocation(next));
     setMode(next.mode ?? "distance");
-    setRegionPrices(toRegionPriceInputs(next.region_prices));
     setAccommodationBy(next.accommodation_by ?? "self");
     setBufferRegions(next.travel_buffer_regions ?? []);
     setUnservedRegions(next.unserved_regions ?? []);
@@ -121,12 +110,10 @@ export function useTravelSettingsForm(initial: TravelSetting) {
   }
 
   /**
-   * Validates the form. Charging by event always prices each event per state.
-   * Charging by style keeps one added-on price per state.
+   * Validates the form. By state always prices each event per state and the
+   * caller switches `charge_by` to event.
    */
-  function buildTravel(
-    chargeBy: ChargeBy
-  ): { travel: TravelSettingsPayload } | { error: string } {
+  function buildTravel(): { travel: TravelSettingsPayload } | { error: string } {
     if (baseRegionStatus === "loading") {
       return { error: "Still detecting your base state. Try again in a moment." };
     }
@@ -145,7 +132,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
       unserved_regions: hiddenPriceRegions,
     };
 
-    if (enabled && mode === "region" && chargeBy === "package") {
+    if (enabled && mode === "region") {
       return {
         travel: {
           enabled: true,
@@ -153,35 +140,6 @@ export function useTravelSettingsForm(initial: TravelSetting) {
           rate_per_km: saved.rate_per_km,
           region_mode: "per_event",
           region_prices: saved.region_prices,
-          location: location ?? saved.location,
-          show_fee: showFee,
-          ...accommodation,
-        },
-      };
-    }
-
-    if (enabled && mode === "region") {
-      const parsedPrices = parseRegionPriceInputs(regionPrices);
-      if (!parsedPrices) {
-        return {
-          error: "Enter a valid price for each state, or leave it blank.",
-        };
-      }
-      if (
-        Object.keys(parsedPrices).every((id) =>
-          hiddenPriceRegions.includes(id as RegionId)
-        )
-      ) {
-        return { error: "Enter a price for at least one state you serve." };
-      }
-
-      return {
-        travel: {
-          enabled: true,
-          mode: "region",
-          rate_per_km: saved.rate_per_km,
-          region_mode: "fixed",
-          region_prices: parsedPrices,
           location: location ?? saved.location,
           show_fee: showFee,
           ...accommodation,
@@ -244,8 +202,6 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     setLocation,
     mode,
     setMode,
-    regionPrices,
-    setRegionPrices,
     accommodationBy,
     setAccommodationBy,
     baseRegion,
@@ -375,11 +331,7 @@ export function TravelSettingsFields({
               <IconBadge icon={IconMap} />
               <RowText
                 title="By state"
-                description={
-                  chargeBy === "package"
-                    ? "Each event has its own price for the states you serve."
-                    : "A price for each state you serve."
-                }
+                description="Each event has its own price for the states you serve."
               />
               <RadioGroupItem value="region" aria-label="By state" />
             </label>
@@ -401,31 +353,17 @@ export function TravelSettingsFields({
         </SettingsSection>
       </MapsProvider>
 
-      {enabled && mode === "region" && chargeBy === "package" ? (
+      {enabled && mode === "region" ? (
         <SettingsCard>
           <p className="text-muted-foreground">
             Set each event&apos;s price per state in Events &amp;{" "}
             {styleTerms.many}. The price already includes travel, so clients
             see one price for the event.
+            {chargeBy === "style"
+              ? " This switches you to charging by event."
+              : ""}
           </p>
         </SettingsCard>
-      ) : null}
-
-      {enabled && mode === "region" && chargeBy !== "package" ? (
-        <SettingsSection title="Prices">
-          <RegionPriceList
-            value={form.regionPrices}
-            onChange={form.setRegionPrices}
-            feeHint="extra"
-            hiddenRegions={form.hiddenPriceRegions}
-          />
-          <p className="text-xs text-muted-foreground">
-            The state&apos;s price is included in the booking price, not shown
-            as a separate travel fee. Leave a state blank if you don&apos;t
-            serve it. When sessions are in different states, the highest price
-            is charged once.
-          </p>
-        </SettingsSection>
       ) : null}
 
       {enabled && mode === "distance" ? (

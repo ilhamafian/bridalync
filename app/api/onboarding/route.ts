@@ -8,7 +8,6 @@ import { SettingModel } from "@/models/Setting";
 import { StyleModel } from "@/models/Style";
 import { UserModel } from "@/models/User";
 import {
-  getDefaultChargeBy,
   getOnboardingResumeStep,
   isOnboardingComplete,
   onboardingStepRequestSchema,
@@ -23,7 +22,6 @@ import { packageSchema } from "@/schemas/packageSchema";
 import { styleSchema } from "@/schemas/styleSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
 import { toIdString } from "@/schemas/objectId";
 import { settingSchema, getDefaultTimeSlots, type TravelSetting } from "@/schemas/settingSchema";
 import { getAppUrl } from "@/utils/appUrl";
@@ -216,47 +214,41 @@ async function seedAddOns(userId: string) {
   }
 }
 
+function defaultPackagesForRole(role: UserRole | undefined) {
+  switch (role) {
+    case "brideassistant":
+      return BRIDE_ASSISTANT_PACKAGES;
+    case "hairstylist":
+      return HAIR_PACKAGES;
+    case "groomstylist":
+      return GROOM_PACKAGES;
+    case "hijabstylist":
+      return HS_PACKAGES;
+    default:
+      return MUA_PACKAGES;
+  }
+}
+
 async function ensureDefaultCatalog(
   userId: string,
-  chargeBy: "package" | "style",
-  role: Parameters<typeof usesLooks>[0]
+  role: UserRole | undefined
 ) {
-  if (chargeBy === "package") {
-    await seedPackages(
-      userId,
-      role === "brideassistant" ? BRIDE_ASSISTANT_PACKAGES : MUA_PACKAGES
-    );
-  } else {
-    const hairstylist = role === "hairstylist";
-    const groomstylist = role === "groomstylist";
-    await Promise.all([
-      seedPackages(
-        userId,
-        hairstylist ? HAIR_PACKAGES : groomstylist ? GROOM_PACKAGES : HS_PACKAGES
-      ),
-      // Makeup artists start with no looks. Hijab stylists and hairstylists
-      // each get their own default styles. Groom stylists start with none.
-      usesLooks(role) || groomstylist
-        ? Promise.resolve()
-        : seedStyles(userId, hairstylist ? HAIR_STYLES : STYLES),
-      seedAddOns(userId),
-    ]);
-  }
+  const hairstylist = role === "hairstylist";
+  // The catalog follows the role. Choosing By state only changes `charge_by`
+  // to event; hijab stylists and hairstylists still start with their styles.
+  await Promise.all([
+    seedPackages(userId, defaultPackagesForRole(role)),
+    role === "hijabstylist" || hairstylist
+      ? seedStyles(userId, hairstylist ? HAIR_STYLES : STYLES)
+      : Promise.resolve(),
+    role === "hijabstylist" || hairstylist || role === "groomstylist"
+      ? seedAddOns(userId)
+      : Promise.resolve(),
+  ]);
 
   await updateOnboardingProgress(userId, {
     createdFirstPackage: true,
   });
-}
-
-async function resolveChargeBy(
-  userId: string,
-  user: { role?: UserRole }
-): Promise<"package" | "style"> {
-  const settings = await new SettingModel().findSettingsByUserId(userId);
-  if (settings?.charge_by) {
-    return settings.charge_by;
-  }
-  return user.role ? getDefaultChargeBy(user.role) : "package";
 }
 
 export async function GET() {
@@ -272,8 +264,7 @@ export async function GET() {
       user.onboarding?.congfigureTravelSettings &&
       !user.onboarding.createdFirstPackage
     ) {
-      const chargeBy = await resolveChargeBy(userId, user);
-      await ensureDefaultCatalog(userId, chargeBy, user.role);
+      await ensureDefaultCatalog(userId, user.role);
       const refreshedUser = await refreshSession(userId);
       if (refreshedUser) {
         return createResponse(
@@ -326,7 +317,9 @@ export async function POST(req: NextRequest) {
 
     switch (stepData.step) {
       case "role_travel": {
-        const { role, travel, charge_by } = stepData;
+        const { role, travel } = stepData;
+        const chargeByState = travel.enabled && travel.mode === "region";
+        const charge_by = chargeByState ? "package" : stepData.charge_by;
 
         await new UserModel().update(
           userId,
@@ -345,12 +338,14 @@ export async function POST(req: NextRequest) {
           settingSchema.parse({
             user_id: userId,
             charge_by,
-            travel: buildTravelSetting(travel),
+            travel: buildTravelSetting(
+              chargeByState ? { ...travel, region_mode: "per_event" } : travel
+            ),
             time_slots: getDefaultTimeSlots(charge_by),
           })
         );
 
-        await ensureDefaultCatalog(userId, charge_by, role);
+        await ensureDefaultCatalog(userId, role);
         await refreshSession(userId);
         return createResponse({ ok: true }, 200);
       }
