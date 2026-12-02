@@ -716,7 +716,9 @@ function ClientPageLanguageSelector() {
     <div
       className={cn(
         "pointer-events-none fixed right-6 z-50",
-        isPreview ? "top-16" : "top-4"
+        isPreview
+          ? "top-[calc(4rem+env(safe-area-inset-top,0px))]"
+          : "top-[calc(1rem+env(safe-area-inset-top,0px))]"
       )}
     >
       <div className="pointer-events-auto">
@@ -2158,7 +2160,7 @@ export default function ClientPage() {
       ariaLabel={t.loadingProfile}
       className="flex h-full min-h-0 w-full flex-1 flex-col"
     >
-    <div className="@container/client relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+    <div className="safe-area-top @container/client relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <Suspense fallback={null}>
         <ProfilePreviewBanner />
       </Suspense>

@@ -38,7 +38,7 @@ const frostedPanelClassName =
 
 function ReviewLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+    <div className="safe-area-top relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <AnimatedFlow
         flowSpeed={0.9}
         distortionWarp={1.4}
@@ -46,7 +46,7 @@ function ReviewLayout({ children }: { children: ReactNode }) {
         rotationAngle={120}
         className="pointer-events-none absolute inset-0 min-h-0"
       />
-      <div className="pointer-events-none fixed top-4 right-6 z-50">
+      <div className="pointer-events-none fixed top-[calc(1rem+env(safe-area-inset-top,0px))] right-6 z-50">
         <div className="pointer-events-auto">
           <LanguageSelector />
         </div>

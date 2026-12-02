@@ -66,7 +66,7 @@ export default async function DashboardLayout({
       color={user.theme_color ?? DEFAULT_THEME_COLOR}
     >
       <TooltipProvider>
-        <div className="dashboard-theme relative flex h-full min-h-0 overflow-hidden">
+        <div className="dashboard-theme safe-area-top relative flex h-full min-h-0 overflow-hidden">
           <AnimatedFlow
             flowSpeed={0.9}
             distortionWarp={1.4}

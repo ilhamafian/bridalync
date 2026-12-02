@@ -547,7 +547,7 @@ export default function AuthPage() {
 
   return (
     <div
-      className="dark @container/auth relative flex min-h-0 flex-1 overflow-hidden bg-[#230b17] text-zinc-100"
+      className="dark safe-area-top @container/auth relative flex min-h-0 flex-1 overflow-hidden bg-[#230b17] text-zinc-100"
       style={{ colorScheme: "dark" }}
     >
       <SatinRidges

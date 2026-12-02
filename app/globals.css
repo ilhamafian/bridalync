@@ -339,6 +339,13 @@ html[data-theme-color="monochrome"] {
     flex: none;
   }
 
+  /* viewport-fit=cover draws under the notch. Put this on the page root that
+     also holds the full-bleed backdrop: in-flow content moves down, and an
+     absolute inset-0 backdrop still paints through the status bar. */
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
   @media (min-width: 768px) {
     .app-shell {
       --shell-width: min(100vw, var(--app-max-width));

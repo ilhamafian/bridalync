@@ -14,7 +14,7 @@ export default function OnboardingGroupLayout({
     <div className="h-dvh overflow-hidden bg-background font-sans">
       <div className="app-shell app-shell--full relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-background">
         <UserThemeProvider theme={DEFAULT_THEME} color={ONBOARDING_THEME_COLOR}>
-          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <div className="safe-area-top relative flex min-h-0 flex-1 overflow-hidden">
             <AnimatedFlow
               flowSpeed={0.9}
               distortionWarp={1.4}
