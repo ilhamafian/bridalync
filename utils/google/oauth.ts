@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { getAppUrl } from "@/utils/appUrl";
+import { iosAuthCallback } from "@/utils/auth/ios-app";
 
 export const GOOGLE_OAUTH_COOKIE = "bridalync_google_oauth";
 export const GOOGLE_CALENDAR_COOKIE = "bridalync_google_calendar";
@@ -37,6 +38,10 @@ type OAuthCookiePayload = {
   verifier: string;
   intent: GoogleOAuthIntent;
   exp: number;
+  /** Set when the iOS shell opened Google in the system auth sheet. */
+  returnTo?: "app";
+  /** Calendar connect started from the app, where the WebView session cookie is not available. */
+  userId?: string;
 };
 
 const OAUTH_COOKIE_MAX_AGE_SECONDS = 60 * 10;
@@ -118,7 +123,10 @@ export function googleOAuthCookieOptions(maxAge: number) {
   };
 }
 
-export function buildGoogleAuthUrl(intent: GoogleOAuthIntent) {
+export function buildGoogleAuthUrl(
+  intent: GoogleOAuthIntent,
+  options?: { returnTo?: "app"; userId?: string }
+) {
   const { clientId, redirectUri } = getGoogleOAuthConfig();
   const nonce = randomBytes(16).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
@@ -127,12 +135,22 @@ export function buildGoogleAuthUrl(intent: GoogleOAuthIntent) {
       ? [...GOOGLE_CALENDAR_SCOPES]
       : [...GOOGLE_SIGNIN_SCOPES];
 
+  const payload: OAuthCookiePayload = {
+    nonce,
+    verifier,
+    intent,
+    exp: Date.now() + OAUTH_COOKIE_MAX_AGE_SECONDS * 1000,
+    ...(options?.returnTo === "app" ? { returnTo: "app" as const } : {}),
+    ...(options?.userId ? { userId: options.userId } : {}),
+  };
+  const state = encryptJson(payload);
+
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: scopes.join(" "),
-    state: nonce,
+    state,
     code_challenge: createCodeChallenge(verifier),
     code_challenge_method: "S256",
     include_granted_scopes: "true",
@@ -144,12 +162,7 @@ export function buildGoogleAuthUrl(intent: GoogleOAuthIntent) {
 
   return {
     url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
-    cookieValue: encryptJson({
-      nonce,
-      verifier,
-      intent,
-      exp: Date.now() + OAUTH_COOKIE_MAX_AGE_SECONDS * 1000,
-    } satisfies OAuthCookiePayload),
+    cookieValue: state,
   };
 }
 
@@ -168,14 +181,55 @@ export function clearOAuthCookie(response: NextResponse) {
   });
 }
 
+function isOAuthPayload(value: OAuthCookiePayload | null): value is OAuthCookiePayload {
+  if (!value || value.exp < Date.now()) return false;
+  if (!value.nonce || !value.verifier) return false;
+  if (
+    value.intent !== "login" &&
+    value.intent !== "signup" &&
+    value.intent !== "calendar"
+  ) {
+    return false;
+  }
+  if (value.returnTo && value.returnTo !== "app") return false;
+  if (value.userId && (typeof value.userId !== "string" || value.userId.length > 64)) {
+    return false;
+  }
+  return true;
+}
+
 export async function readOAuthCookie(): Promise<OAuthCookiePayload | null> {
   const cookieStore = await cookies();
   const value = cookieStore.get(GOOGLE_OAUTH_COOKIE)?.value;
   if (!value) return null;
 
   const payload = decryptJson<OAuthCookiePayload>(value);
-  if (!payload || payload.exp < Date.now()) return null;
+  if (!isOAuthPayload(payload)) return null;
   return payload;
+}
+
+/**
+ * The iOS auth sheet may not send the oauth cookie back. The encrypted `state`
+ * carries the same payload. Web sign-in still requires the cookie so a login
+ * cannot be completed in a browser that did not start it.
+ */
+export async function readOAuthAttempt(state: string | null) {
+  const fromState = state ? decryptJson<OAuthCookiePayload>(state) : null;
+  const payload = isOAuthPayload(fromState) ? fromState : null;
+  const cookie = await readOAuthCookie();
+
+  if (payload?.returnTo === "app") return payload;
+
+  if (!cookie || !payload || cookie.nonce !== payload.nonce) return null;
+  return payload;
+}
+
+/** Closes ASWebAuthenticationSession. Not an http redirect. */
+export function redirectToAppAuth(query: Record<string, string>) {
+  return new NextResponse(null, {
+    status: 302,
+    headers: { Location: iosAuthCallback(query) },
+  });
 }
 
 /** Legacy cookie from before tokens were stored server-side; only cleared now. */

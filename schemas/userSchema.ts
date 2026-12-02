@@ -95,9 +95,11 @@ export function isSocialLinkShown(
 export const userSchema = z.object({
   _id: objectIdSchema.optional(),
   email: z.email(),
-  /** Omitted for Google-only accounts; set later if they create a password. */
+  /** Omitted for Google-only or Apple-only accounts; set later if they create a password. */
   password: z.string().min(1).optional(),
   google_id: z.string().min(1).optional(),
+  /** Stable Sign in with Apple user id (`sub`). */
+  apple_id: z.string().min(1).optional(),
   // filled in later during onboarding
   username: z.string().min(1).optional(),
   name: z.string().min(1).optional(),
@@ -148,6 +150,7 @@ export const publicUserSchema = userSchema.omit({
   password: true,
   onboarding: true,
   google_id: true,
+  apple_id: true,
 });
 
 /** Safe fields exposed on the public booking / profile page. */

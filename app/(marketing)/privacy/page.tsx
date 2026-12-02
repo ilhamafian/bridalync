@@ -6,12 +6,12 @@ import { LEGAL_URLS, SITE_CONTACT_EMAIL, SITE_URL } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Privacy Policy | Bridalync",
   description:
-    "How Bridalync collects, uses, and protects personal information, including when you sign in with Google.",
+    "How Bridalync collects, uses, and protects personal information, including when you sign in with Google or Apple.",
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" effectiveDate="16 September 2026">
+    <LegalPage title="Privacy Policy" effectiveDate="2 December 2026">
       <section>
         <h2>1. Who we are</h2>
         <p>
@@ -48,6 +48,13 @@ export default function PrivacyPolicyPage() {
             subject to your Google account settings and consent.
           </li>
           <li>
+            <strong>Apple Sign-In information</strong> — if you choose Continue
+            with Apple in the iOS app, we receive the Apple user identifier and,
+            when Apple provides them, your name and email address (which may be
+            a private relay address). We use this only to create or sign in to
+            your Bridalync account.
+          </li>
+          <li>
             <strong>Google Calendar information</strong> — if you connect Google
             Calendar to import bookings, we read event titles and start/end
             times. We do not import public holidays, repeating events, or
@@ -77,7 +84,7 @@ export default function PrivacyPolicyPage() {
         <p>We use personal information to:</p>
         <ul>
           <li>Create and manage your Bridalync account</li>
-          <li>Authenticate you, including via Google Sign-In when enabled</li>
+          <li>Authenticate you, including via Google Sign-In or Apple Sign-In when you choose them</li>
           <li>Import selected Google Calendar events as bookings when you request it</li>
           <li>Provide booking, scheduling, invoicing, and related features</li>
           <li>Process payments and verify payment receipts</li>

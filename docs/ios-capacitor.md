@@ -11,7 +11,7 @@ Already in the repo:
 - `@capacitor/core`, `@capacitor/ios`, and `@capacitor/cli` are installed (Capacitor 8.6.3)
 - Bundle id is `app.bridalync.stylist`. Do not change it once a build has been installed or submitted
 
-Not in this pass: Apple Calendar import, subscriptions, Sign in with Apple, push, Android.
+Not in this pass: Apple Calendar import, subscriptions, and push. Android is not part of this shell.
 
 ## Stop if the Mac is below these versions
 
@@ -107,9 +107,12 @@ npx cap sync ios
 
 ## What this shell does not do yet
 
-- Google sign-in and Google Calendar connect. Google blocks that OAuth inside a WebView. Email login is the path to test. Fixing Google means opening it in the system browser (`ASWebAuthenticationSession`) and returning with a one-time code. Do not "fix" it by enabling `CapacitorHttp` or `CapacitorCookies`.
 - Apple Calendar import, subscriptions, and push. Those are later native plugins.
 - Android. A Play shell can reuse this config later. Do not add the `android/` project in this pass.
+
+Google sign-in and Google Calendar connect open in the system authentication sheet (`ASWebAuthenticationSession`), then return to the app with a one-time code. Continue with Apple uses the native Sign in with Apple sheet. Both need a new Xcode run after this code is on the Mac (`npx cap sync ios` is only required if native files were not already in the Xcode project).
+
+Sign in with Apple needs the capability on the App ID `app.bridalync.stylist`. The entitlement is in `ios/App/App/App.entitlements`. A paid Apple Developer team is required. A personal team cannot enable Sign in with Apple. Do not enable `CapacitorHttp` or `CapacitorCookies`.
 
 ## Leave these alone
 

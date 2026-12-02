@@ -6,12 +6,12 @@ import { LEGAL_URLS, SITE_CONTACT_EMAIL } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Terms of Service | Bridalync",
   description:
-    "Terms governing your use of Bridalync, including account access and Google Sign-In.",
+    "Terms governing your use of Bridalync, including account access and sign-in with Google or Apple.",
 };
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" effectiveDate="16 September 2026">
+    <LegalPage title="Terms of Service" effectiveDate="2 December 2026">
       <section>
         <h2>1. Agreement</h2>
         <p>
@@ -49,7 +49,7 @@ export default function TermsOfServicePage() {
       </section>
 
       <section>
-        <h2>4. Accounts and Google Sign-In</h2>
+        <h2>4. Accounts, Google Sign-In, and Apple Sign-In</h2>
         <p>
           You must provide accurate account information and keep it up to date.
           You are responsible for safeguarding your login credentials and for
@@ -61,6 +61,13 @@ export default function TermsOfServicePage() {
           Your use of Google Sign-In is also subject to Google’s terms and
           policies. You can revoke Bridalync’s access to your Google account at
           any time through your Google Account settings.
+        </p>
+        <p>
+          If you use Continue with Apple in the iOS app, you authorize Bridalync
+          to receive the Apple account identifier and the name and email Apple
+          shares, as described in our Privacy Policy. Your use of Sign in with
+          Apple is also subject to Apple’s terms. You can revoke access in
+          Settings under your Apple ID, then Sign in with Apple.
         </p>
         <p>
           Notify us promptly at{" "}

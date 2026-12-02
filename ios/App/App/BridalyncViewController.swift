@@ -1,0 +1,8 @@
+import Capacitor
+
+class BridalyncViewController: CAPBridgeViewController {
+    override open func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(NativeAuthPlugin())
+    }
+}

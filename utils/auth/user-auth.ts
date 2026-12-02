@@ -89,9 +89,14 @@ export async function authenticateUser(input: {
   }
 
   if (!user.password) {
+    const providers = [
+      user.apple_id ? "Apple" : null,
+      user.google_id ? "Google" : null,
+    ].filter((provider): provider is string => Boolean(provider));
+    const via = providers.length > 0 ? providers.join(" or ") : "Apple or Google";
     throw new AuthError(
       "INVALID_CREDENTIALS",
-      "This account uses Google sign-in. Continue with Google instead."
+      `This account uses ${via} sign-in. Continue with ${via} instead.`
     );
   }
 

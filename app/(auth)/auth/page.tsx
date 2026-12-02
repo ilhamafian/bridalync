@@ -24,6 +24,12 @@ import {
 } from "@/schemas/onboardingSchema";
 import { LEGAL_URLS } from "@/lib/site";
 import {
+  continueWithApple,
+  continueWithGoogle,
+  isIosShell,
+} from "@/utils/auth/ios-native";
+import { providerAuthError } from "@/utils/auth/provider-errors";
+import {
   BETA_NOT_ALLOWED_CODE,
   BETA_NOT_ALLOWED_MESSAGE,
   SIGNUP_ENABLED,
@@ -258,12 +264,14 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [providerPending, setProviderPending] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [betaBlockedOpen, setBetaBlockedOpen] = useState(false);
   const [betaBlockedMessage, setBetaBlockedMessage] = useState(
     BETA_NOT_ALLOWED_MESSAGE
   );
+  const [isIosApp, setIsIosApp] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -276,26 +284,19 @@ export default function AuthPage() {
   }, []);
 
   useEffect(() => {
+    setIsIosApp(isIosShell());
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const googleError = params.get("error");
-    if (!googleError) return;
+    const providerError = providerAuthError(params.get("error"));
+    if (!providerError) return;
 
-    const messages: Record<string, string> = {
-      google_denied: "Google sign-in was cancelled.",
-      google_failed: "Google sign-in failed. Try again.",
-      google_config: "Google sign-in is not configured yet.",
-      google_email: "Google did not provide a verified email address.",
-      google_conflict: "This email is already linked to a different Google account.",
-      google_signup:
-        "No Bridalync account exists for this Google email. Join the waitlist and we'll reach out.",
-      google_beta: BETA_NOT_ALLOWED_MESSAGE,
-    };
-
-    if (googleError === "google_beta") {
-      setBetaBlockedMessage(BETA_NOT_ALLOWED_MESSAGE);
+    if (providerError.beta) {
+      setBetaBlockedMessage(providerError.message);
       setBetaBlockedOpen(true);
-    } else if (messages[googleError]) {
-      setError(messages[googleError]);
+    } else {
+      setError(providerError.message);
     }
 
     window.history.replaceState({}, "", "/auth");
@@ -329,6 +330,43 @@ export default function AuthPage() {
   function showBetaBlocked(payload: unknown) {
     setBetaBlockedMessage(getErrorMessage(payload) || BETA_NOT_ALLOWED_MESSAGE);
     setBetaBlockedOpen(true);
+  }
+
+  function showProviderResult(
+    result: Awaited<ReturnType<typeof continueWithGoogle>>
+  ) {
+    if (result.status === "navigated" || result.status === "cancelled") return;
+    if (result.status === "redirect") {
+      window.location.assign(result.redirectTo);
+      return;
+    }
+    if (result.status === "failed") {
+      if (result.beta) {
+        setBetaBlockedMessage(result.message);
+        setBetaBlockedOpen(true);
+      } else {
+        setError(result.message);
+      }
+    }
+  }
+
+  async function handleProviderSignIn(provider: "google" | "apple") {
+    setError(null);
+    setProviderPending(true);
+    const intent = activeTab === "signup" ? "signup" : "login";
+    try {
+      const result =
+        provider === "apple"
+          ? await continueWithApple(intent)
+          : await continueWithGoogle(intent);
+      showProviderResult(result);
+      if (result.status !== "navigated" && result.status !== "redirect") {
+        setProviderPending(false);
+      }
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setProviderPending(false);
+    }
   }
 
   async function handleSendVerificationCode() {
@@ -611,14 +649,21 @@ export default function AuthPage() {
               {!isAlternateStep && (
                 <>
                   <div className="flex w-full flex-col gap-3">
+                    {isIosApp ? (
+                      <button
+                        type="button"
+                        disabled={isSubmitting || providerPending}
+                        onClick={() => void handleProviderSignIn("apple")}
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-medium text-black transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <AppleIcon />
+                        Continue with Apple
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      disabled={isSubmitting}
-                      onClick={() => {
-                        window.location.href = `/api/auth/google/start?intent=${
-                          activeTab === "signup" ? "signup" : "login"
-                        }`;
-                      }}
+                      disabled={isSubmitting || providerPending}
+                      onClick={() => void handleProviderSignIn("google")}
                       className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white/5 text-sm font-medium text-white ring-1 ring-white/20 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <GoogleIcon />
@@ -754,7 +799,7 @@ export default function AuthPage() {
                   </p>
                 )}
 
-                <GlassSubmit disabled={isSubmitting}>
+                <GlassSubmit disabled={isSubmitting || providerPending}>
                   {isSubmitting
                     ? isVerifyStep
                       ? "Verifying..."

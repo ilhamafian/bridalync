@@ -11,6 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import {
+  continueWithGoogle,
+  GOOGLE_CALENDAR_SETTINGS_PATH,
+} from "@/utils/auth/ios-native";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import type {
   GoogleCalendarPreviewEvent,
@@ -37,8 +41,6 @@ type ImportResponse = {
   skippedConflict?: number;
   error?: string;
 };
-
-const GOOGLE_CONNECT_URL = "/api/auth/google/start?intent=calendar";
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   denied: "Google Calendar access was not granted.",
@@ -181,6 +183,22 @@ export function GoogleCalendarImport() {
     selectedIds.has(event.id)
   ).length;
 
+  async function connectGoogleCalendar() {
+    setError(null);
+    const result = await continueWithGoogle("calendar");
+    if (result.status === "navigated" || result.status === "cancelled") return;
+    if (result.status === "calendar") {
+      const params = result.error
+        ? `?google_error=${encodeURIComponent(result.error)}`
+        : "?google=connected";
+      window.location.assign(`${GOOGLE_CALENDAR_SETTINGS_PATH}${params}`);
+      return;
+    }
+    if (result.status === "failed") {
+      setError(result.message);
+    }
+  }
+
   async function handleUseDifferentAccount() {
     setError(null);
     try {
@@ -188,7 +206,7 @@ export function GoogleCalendarImport() {
     } catch {
       // Continue to Google anyway so the account picker still opens.
     }
-    window.location.href = GOOGLE_CONNECT_URL;
+    await connectGoogleCalendar();
   }
 
   async function handleDisconnect() {
@@ -283,7 +301,7 @@ export function GoogleCalendarImport() {
           size="lg"
           className="min-h-11"
           onClick={() => {
-            window.location.href = GOOGLE_CONNECT_URL;
+            void connectGoogleCalendar();
           }}
         >
           <IconBrandGoogle data-icon="inline-start" />
