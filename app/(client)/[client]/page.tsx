@@ -244,6 +244,25 @@ function clampScrollTop(el: Element, desired: number) {
   return clamp(desired, 0, max);
 }
 
+function isTouchLikePointer(pointerType: string) {
+  if (pointerType !== "mouse") return true;
+  // The iOS simulator delivers some clicks as mouse events on a coarse screen.
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function timeInputFromTarget(target: EventTarget | null): HTMLInputElement | null {
+  if (!(target instanceof Element)) return null;
+  const input = target.closest("input");
+  if (input instanceof HTMLInputElement && input.type === "time") return input;
+  const label = target.closest("label");
+  if (!(label instanceof HTMLLabelElement) || !label.htmlFor) return null;
+  const labeled = document.getElementById(label.htmlFor);
+  if (labeled instanceof HTMLInputElement && labeled.type === "time") {
+    return labeled;
+  }
+  return null;
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -734,9 +753,14 @@ export default function ClientPage() {
     docTop: number;
     y: number;
     skip: boolean;
+    timeInput: HTMLInputElement | null;
   } | null>(null);
   const scrollRestoreTokenRef = useRef(0);
   const releaseScrollPinRef = useRef<(() => void) | null>(null);
+  /** Kept while a time field is open, so changing the time cannot scroll. */
+  const timeScrollLockRef = useRef<{ top: number; docTop: number } | null>(
+    null
+  );
   const stepDirectionRef = useRef<1 | -1>(1);
   const [stepsScrolled, setStepsScrolled] = useState(false);
   const catalogLoadedRef = useRef(false);
@@ -775,9 +799,24 @@ export default function ClientPage() {
   useLayoutEffect(() => {
     scrollRestoreTokenRef.current += 1;
     releaseScrollPinRef.current?.();
+    timeScrollLockRef.current = null;
     stepScrollRef.current?.scrollTo({ top: 0 });
     setStepsScrolled(false);
   }, [step]);
+
+  // Setting the ready-by time rewrites a focused input, and iOS scrolls that
+  // input into view. Put the wizard back before the browser paints.
+  useLayoutEffect(() => {
+    const lock = timeScrollLockRef.current;
+    const scroller = stepScrollRef.current;
+    if (!lock || !scroller) return;
+    const nextTop = clampScrollTop(scroller, lock.top);
+    if (scroller.scrollTop !== nextTop) scroller.scrollTop = nextTop;
+    const doc = document.scrollingElement;
+    if (!doc) return;
+    const nextDoc = clampScrollTop(doc, lock.docTop);
+    if (doc.scrollTop !== nextDoc) doc.scrollTop = nextDoc;
+  }, [readyBy]);
 
   useEffect(() => {
     const el = stepScrollRef.current;
@@ -795,6 +834,14 @@ export default function ClientPage() {
       if (event.button !== 0) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
+      const timeInput = timeInputFromTarget(target);
+      if (
+        timeInput &&
+        window.matchMedia("(pointer: coarse)").matches &&
+        document.activeElement !== timeInput
+      ) {
+        timeInput.focus({ preventScroll: true });
+      }
       if (
         target.closest("input, textarea, select, [contenteditable='true']")
       ) {
@@ -811,63 +858,132 @@ export default function ClientPage() {
     };
   }, []);
 
+  function pinStepScroll(
+    scroller: HTMLDivElement,
+    top: number,
+    docTop: number,
+    hold: HTMLInputElement | null
+  ) {
+    releaseScrollPinRef.current?.();
+    const token = ++scrollRestoreTokenRef.current;
+    let applying = false;
+    let failed = 0;
+    const restore = () => {
+      if (scrollRestoreTokenRef.current !== token || applying) return;
+      const doc = document.scrollingElement;
+      // Clamp so a shorter page cannot make this bounce off the new bottom.
+      const nextTop = clampScrollTop(scroller, top);
+      const nextDoc = doc ? clampScrollTop(doc, docTop) : 0;
+      const scrollerMoved = scroller.scrollTop !== nextTop;
+      const docMoved = !!doc && doc.scrollTop !== nextDoc;
+      if (!scrollerMoved && !docMoved) return;
+      if (failed > 8) return;
+      applying = true;
+      if (scrollerMoved) scroller.scrollTop = nextTop;
+      if (docMoved && doc) doc.scrollTop = nextDoc;
+      applying = false;
+      if (
+        scroller.scrollTop !== nextTop ||
+        (doc && docMoved && doc.scrollTop !== nextDoc)
+      ) {
+        failed += 1;
+      }
+    };
+    const onScroll = () => restore();
+    scroller.addEventListener("scroll", onScroll);
+    document.addEventListener("scroll", onScroll, true);
+    const timer = hold ? 0 : window.setTimeout(release, 500);
+    function onBlur() {
+      timeScrollLockRef.current = null;
+      release();
+    }
+    function onFocus() {
+      restore();
+    }
+    function release() {
+      if (timer) window.clearTimeout(timer);
+      scroller.removeEventListener("scroll", onScroll);
+      document.removeEventListener("scroll", onScroll, true);
+      hold?.removeEventListener("blur", onBlur);
+      hold?.removeEventListener("focus", onFocus);
+      if (releaseScrollPinRef.current === release) {
+        releaseScrollPinRef.current = null;
+      }
+    }
+    if (hold) {
+      hold.addEventListener("blur", onBlur);
+      hold.addEventListener("focus", onFocus);
+    }
+    releaseScrollPinRef.current = release;
+    restore();
+  }
+
   function onStepPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse") return;
+    if (!isTouchLikePointer(event.pointerType)) return;
+    const timeInput = timeInputFromTarget(event.target);
+    const top = event.currentTarget.scrollTop;
+    const docTop = document.scrollingElement?.scrollTop ?? 0;
+    if (timeInput) {
+      // The picker scrolls this field into view as soon as the touch starts,
+      // and again each time the time changes. Hold the wizard still until
+      // the field blurs. A drag releases the hold.
+      timeScrollLockRef.current = { top, docTop };
+      tapScrollLockRef.current = {
+        top,
+        docTop,
+        y: event.clientY,
+        skip: false,
+        timeInput,
+      };
+      pinStepScroll(event.currentTarget, top, docTop, timeInput);
+      return;
+    }
     scrollRestoreTokenRef.current += 1;
     releaseScrollPinRef.current?.();
+    timeScrollLockRef.current = null;
     const target = event.target;
     const skip =
       target instanceof Element &&
-      Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+      Boolean(
+        target.closest("input, textarea, select, [contenteditable='true']")
+      );
     tapScrollLockRef.current = {
-      top: event.currentTarget.scrollTop,
-      docTop: document.scrollingElement?.scrollTop ?? 0,
+      top,
+      docTop,
       y: event.clientY,
       skip,
+      timeInput: null,
     };
+  }
+
+  function onStepPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = tapScrollLockRef.current;
+    if (!start?.timeInput || !isTouchLikePointer(event.pointerType)) return;
+    if (Math.abs(event.clientY - start.y) <= 8) return;
+    timeScrollLockRef.current = null;
+    releaseScrollPinRef.current?.();
+    tapScrollLockRef.current = { ...start, timeInput: null, skip: true };
   }
 
   function onStepPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
     const start = tapScrollLockRef.current;
     tapScrollLockRef.current = null;
-    if (!start || start.skip || event.pointerType === "mouse") return;
+    if (!start || !isTouchLikePointer(event.pointerType)) return;
+    if (start.timeInput) return;
     if (Math.abs(event.clientY - start.y) > 8) return;
-    const scroller = event.currentTarget;
+    if (start.skip) return;
+    pinStepScroll(event.currentTarget, start.top, start.docTop, null);
+  }
+
+  function onStepPointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = tapScrollLockRef.current;
+    tapScrollLockRef.current = null;
+    if (!start?.timeInput) return;
+    // Opening the picker can cancel the touch. Keep the hold for a tap.
+    // A cancelled drag should be free to scroll.
+    if (Math.abs(event.clientY - start.y) <= 8) return;
+    timeScrollLockRef.current = null;
     releaseScrollPinRef.current?.();
-    const token = ++scrollRestoreTokenRef.current;
-    let applying = false;
-    let corrections = 0;
-    const restore = () => {
-      if (scrollRestoreTokenRef.current !== token || applying) return;
-      const doc = document.scrollingElement;
-      // Clamp so a shorter page (the ready-by field closing) cannot make
-      // this assignment bounce off the new bottom.
-      const nextTop = clampScrollTop(scroller, start.top);
-      const nextDoc = doc ? clampScrollTop(doc, start.docTop) : 0;
-      const scrollerMoved = scroller.scrollTop !== nextTop;
-      const docMoved = !!doc && doc.scrollTop !== nextDoc;
-      if (!scrollerMoved && !docMoved) return;
-      if (corrections > 3) return;
-      corrections += 1;
-      applying = true;
-      if (scrollerMoved) scroller.scrollTop = nextTop;
-      if (docMoved && doc) doc.scrollTop = nextDoc;
-      applying = false;
-    };
-    const onScroll = () => restore();
-    scroller.addEventListener("scroll", onScroll);
-    document.addEventListener("scroll", onScroll, true);
-    const timer = window.setTimeout(release, 500);
-    function release() {
-      window.clearTimeout(timer);
-      scroller.removeEventListener("scroll", onScroll);
-      document.removeEventListener("scroll", onScroll, true);
-      if (releaseScrollPinRef.current === release) {
-        releaseScrollPinRef.current = null;
-      }
-    }
-    releaseScrollPinRef.current = release;
-    restore();
   }
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -2096,10 +2212,9 @@ export default function ClientPage() {
             ref={stepScrollRef}
             className="absolute inset-0 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
             onPointerDown={onStepPointerDown}
+            onPointerMove={onStepPointerMove}
             onPointerUp={onStepPointerUp}
-            onPointerCancel={() => {
-              tapScrollLockRef.current = null;
-            }}
+            onPointerCancel={onStepPointerCancel}
           >
           {/* Padding lives on this inner wrapper, not the scroller. iPhone
               scrolls a padded overflow box when a button is tapped. */}
