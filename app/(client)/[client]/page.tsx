@@ -239,6 +239,11 @@ const WA_FAB_DRAG_THRESHOLD = 6;
 
 type FabPosition = { x: number; y: number };
 
+function clampScrollTop(el: Element, desired: number) {
+  const max = Math.max(0, el.scrollHeight - el.clientHeight);
+  return clamp(desired, 0, max);
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -731,6 +736,7 @@ export default function ClientPage() {
     skip: boolean;
   } | null>(null);
   const scrollRestoreTokenRef = useRef(0);
+  const releaseScrollPinRef = useRef<(() => void) | null>(null);
   const stepDirectionRef = useRef<1 | -1>(1);
   const [stepsScrolled, setStepsScrolled] = useState(false);
   const catalogLoadedRef = useRef(false);
@@ -768,6 +774,7 @@ export default function ClientPage() {
 
   useLayoutEffect(() => {
     scrollRestoreTokenRef.current += 1;
+    releaseScrollPinRef.current?.();
     stepScrollRef.current?.scrollTo({ top: 0 });
     setStepsScrolled(false);
   }, [step]);
@@ -782,13 +789,32 @@ export default function ClientPage() {
         return next === prev ? prev : next;
       });
     };
+    // Tapping a button focuses it, and iOS then scrolls that button into
+    // view. Cancelling the focus leaves the click intact.
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (
+        target.closest("input, textarea, select, [contenteditable='true']")
+      ) {
+        return;
+      }
+      if (!target.closest("button, a")) return;
+      event.preventDefault();
+    };
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    el.addEventListener("mousedown", onMouseDown, true);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("mousedown", onMouseDown, true);
+    };
   }, []);
 
   function onStepPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse") return;
     scrollRestoreTokenRef.current += 1;
+    releaseScrollPinRef.current?.();
     const target = event.target;
     const skip =
       target instanceof Element &&
@@ -807,20 +833,41 @@ export default function ClientPage() {
     if (!start || start.skip || event.pointerType === "mouse") return;
     if (Math.abs(event.clientY - start.y) > 8) return;
     const scroller = event.currentTarget;
+    releaseScrollPinRef.current?.();
     const token = ++scrollRestoreTokenRef.current;
+    let applying = false;
+    let corrections = 0;
     const restore = () => {
-      if (scrollRestoreTokenRef.current !== token) return;
-      // A tap can move this scroller well after pointerup. Changing steps
-      // bumps the token, so that scroll-to-top is left alone.
-      if (scroller.scrollTop !== start.top) scroller.scrollTop = start.top;
+      if (scrollRestoreTokenRef.current !== token || applying) return;
       const doc = document.scrollingElement;
-      if (doc && doc.scrollTop !== start.docTop) doc.scrollTop = start.docTop;
+      // Clamp so a shorter page (the ready-by field closing) cannot make
+      // this assignment bounce off the new bottom.
+      const nextTop = clampScrollTop(scroller, start.top);
+      const nextDoc = doc ? clampScrollTop(doc, start.docTop) : 0;
+      const scrollerMoved = scroller.scrollTop !== nextTop;
+      const docMoved = !!doc && doc.scrollTop !== nextDoc;
+      if (!scrollerMoved && !docMoved) return;
+      if (corrections > 3) return;
+      corrections += 1;
+      applying = true;
+      if (scrollerMoved) scroller.scrollTop = nextTop;
+      if (docMoved && doc) doc.scrollTop = nextDoc;
+      applying = false;
     };
-    restore();
-    requestAnimationFrame(restore);
-    for (const delay of [120, 280, 450]) {
-      window.setTimeout(restore, delay);
+    const onScroll = () => restore();
+    scroller.addEventListener("scroll", onScroll);
+    document.addEventListener("scroll", onScroll, true);
+    const timer = window.setTimeout(release, 500);
+    function release() {
+      window.clearTimeout(timer);
+      scroller.removeEventListener("scroll", onScroll);
+      document.removeEventListener("scroll", onScroll, true);
+      if (releaseScrollPinRef.current === release) {
+        releaseScrollPinRef.current = null;
+      }
     }
+    releaseScrollPinRef.current = release;
+    restore();
   }
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
   const [termsAccepted, setTermsAccepted] = useState(false);

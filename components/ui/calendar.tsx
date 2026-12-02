@@ -192,7 +192,16 @@ function CalendarDayButton({
 
   const ref = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => {
-    if (modifiers.focused) ref.current?.focus({ preventScroll: true })
+    const node = ref.current
+    if (!modifiers.focused || !node || document.activeElement === node) return
+    // Arrow keys move the focused day. A tap must not: focusing the day
+    // scrolls the wizard on iPhone.
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement)) return
+    if (active.closest("[data-slot='calendar']") !== node.closest("[data-slot='calendar']")) {
+      return
+    }
+    node.focus({ preventScroll: true })
   }, [modifiers.focused])
 
   return (
