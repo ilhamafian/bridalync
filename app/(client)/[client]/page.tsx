@@ -723,6 +723,14 @@ export default function ClientPage() {
   const [bookNowPending, setBookNowPending] = useState(false);
   const [bookNowError, setBookNowError] = useState<string | null>(null);
   const stepScrollRef = useRef<HTMLDivElement>(null);
+  /** Scroll position at touch-down, so a tap can undo iOS's focus scroll. */
+  const tapScrollLockRef = useRef<{
+    top: number;
+    docTop: number;
+    y: number;
+    skip: boolean;
+  } | null>(null);
+  const scrollRestoreTokenRef = useRef(0);
   const stepDirectionRef = useRef<1 | -1>(1);
   const [stepsScrolled, setStepsScrolled] = useState(false);
   const catalogLoadedRef = useRef(false);
@@ -759,6 +767,7 @@ export default function ClientPage() {
   const [styleSessionIndex, setStyleSessionIndex] = useState(0);
 
   useLayoutEffect(() => {
+    scrollRestoreTokenRef.current += 1;
     stepScrollRef.current?.scrollTo({ top: 0 });
     setStepsScrolled(false);
   }, [step]);
@@ -776,6 +785,46 @@ export default function ClientPage() {
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
+
+  function onStepPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse") return;
+    const target = event.target;
+    const skip =
+      target instanceof Element &&
+      Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+    tapScrollLockRef.current = {
+      top: event.currentTarget.scrollTop,
+      docTop: document.scrollingElement?.scrollTop ?? 0,
+      y: event.clientY,
+      skip,
+    };
+  }
+
+  function onStepPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = tapScrollLockRef.current;
+    tapScrollLockRef.current = null;
+    if (!start || start.skip || event.pointerType === "mouse") return;
+    if (Math.abs(event.clientY - start.y) > 8) return;
+    const scroller = event.currentTarget;
+    const token = ++scrollRestoreTokenRef.current;
+    const restore = () => {
+      if (scrollRestoreTokenRef.current !== token) return;
+      // Only the small focus nudge. A real step change scrolls much farther.
+      if (Math.abs(scroller.scrollTop - start.top) > 96) return;
+      if (scroller.scrollTop !== start.top) scroller.scrollTop = start.top;
+      const doc = document.scrollingElement;
+      if (
+        doc &&
+        Math.abs(doc.scrollTop - start.docTop) <= 96 &&
+        doc.scrollTop !== start.docTop
+      ) {
+        doc.scrollTop = start.docTop;
+      }
+    };
+    restore();
+    requestAnimationFrame(restore);
+    window.setTimeout(restore, 80);
+  }
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [requestDialogOpen, setRequestDialogOpen] = useState(false);
@@ -2001,8 +2050,18 @@ export default function ClientPage() {
           <div className="relative min-h-0 w-full flex-1">
           <div
             ref={stepScrollRef}
+            className="absolute inset-0 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
+            onPointerDown={onStepPointerDown}
+            onPointerUp={onStepPointerUp}
+            onPointerCancel={() => {
+              tapScrollLockRef.current = null;
+            }}
+          >
+          {/* Padding lives on this inner wrapper, not the scroller. iPhone
+              scrolls a padded overflow box when a button is tapped. */}
+          <div
             className={cn(
-              "absolute inset-0 flex flex-col items-center overflow-y-auto overscroll-y-contain px-6 pb-16",
+              "flex min-h-full w-full flex-col items-center px-6 pb-16",
               // Clears the overlaid step indicator at rest. Scrolling carries
               // content under the glass instead of clipping it at the bar.
               step === "intro" ? "pt-16" : "pt-14"
@@ -2974,6 +3033,7 @@ export default function ClientPage() {
           )}
           </StepSettle>
           )}
+          </div>
           </div>
           {step !== "intro" && (
             <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-6 pt-3">

@@ -51,8 +51,10 @@ function ReviewLayout({ children }: { children: ReactNode }) {
           <LanguageSelector />
         </div>
       </div>
-      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-y-contain px-6 pt-16 pb-16">
-        {children}
+      <div className="relative z-10 min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none]">
+        <div className="flex min-h-full w-full flex-col items-center px-6 pt-16 pb-16">
+          {children}
+        </div>
       </div>
     </div>
   );
