@@ -788,6 +788,7 @@ export default function ClientPage() {
 
   function onStepPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === "mouse") return;
+    scrollRestoreTokenRef.current += 1;
     const target = event.target;
     const skip =
       target instanceof Element &&
@@ -809,21 +810,17 @@ export default function ClientPage() {
     const token = ++scrollRestoreTokenRef.current;
     const restore = () => {
       if (scrollRestoreTokenRef.current !== token) return;
-      // Only the small focus nudge. A real step change scrolls much farther.
-      if (Math.abs(scroller.scrollTop - start.top) > 96) return;
+      // A tap can move this scroller well after pointerup. Changing steps
+      // bumps the token, so that scroll-to-top is left alone.
       if (scroller.scrollTop !== start.top) scroller.scrollTop = start.top;
       const doc = document.scrollingElement;
-      if (
-        doc &&
-        Math.abs(doc.scrollTop - start.docTop) <= 96 &&
-        doc.scrollTop !== start.docTop
-      ) {
-        doc.scrollTop = start.docTop;
-      }
+      if (doc && doc.scrollTop !== start.docTop) doc.scrollTop = start.docTop;
     };
     restore();
     requestAnimationFrame(restore);
-    window.setTimeout(restore, 80);
+    for (const delay of [120, 280, 450]) {
+      window.setTimeout(restore, delay);
+    }
   }
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
   const [termsAccepted, setTermsAccepted] = useState(false);

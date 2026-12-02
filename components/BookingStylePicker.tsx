@@ -41,6 +41,34 @@ const CARD_GAP_PX = 12
 const selectedCardClassName =
   "bg-rose-800 text-white ring-2 ring-rose-800 hover:bg-rose-800/90 hover:text-white"
 
+/** Move a horizontal strip without letting iOS scroll the wizard behind it. */
+function scrollTrackLeft(track: HTMLElement, left: number) {
+  const locked: { el: Element; top: number }[] = []
+  let node = track.parentElement
+  while (node) {
+    if (node.scrollHeight - node.clientHeight > 1) {
+      locked.push({ el: node, top: node.scrollTop })
+    }
+    node = node.parentElement
+  }
+  const doc = document.scrollingElement
+  const docTop = doc?.scrollTop ?? 0
+  track.scrollLeft = left
+  const restore = () => {
+    for (const item of locked) {
+      if (item.el.scrollTop !== item.top) item.el.scrollTop = item.top
+    }
+    if (doc && doc.scrollTop !== docTop) doc.scrollTop = docTop
+  }
+  restore()
+  const frame = requestAnimationFrame(restore)
+  const timer = window.setTimeout(restore, 200)
+  return () => {
+    cancelAnimationFrame(frame)
+    window.clearTimeout(timer)
+  }
+}
+
 /**
  * Peeking card carousel: native scroll-snap swipe (same idea as dashboard
  * CardCarousel) or the arrows / dots. Tapping a side card brings it into
@@ -112,15 +140,18 @@ function SwipeCarousel<T>({
 
     const index = isFirstLayout ? clampedInitial : activeIndexRef.current
     programmaticScrollRef.current = true
-    track.scrollTo({
-      left: index * (viewportWidth * CARD_WIDTH_RATIO + CARD_GAP_PX),
-      behavior: "auto",
-    })
+    const releaseScroll = scrollTrackLeft(
+      track,
+      index * (viewportWidth * CARD_WIDTH_RATIO + CARD_GAP_PX)
+    )
     if (isFirstLayout) setActiveIndex(clampedInitial)
     const timer = window.setTimeout(() => {
       programmaticScrollRef.current = false
     }, 50)
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      releaseScroll()
+    }
     // getKey is stable enough per call site; items[0] identity is covered by initKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run on size / item set
   }, [viewportWidth, clampedInitial, items.length])
@@ -150,7 +181,7 @@ function SwipeCarousel<T>({
     const step = slideStep()
     if (step <= 0) return
     programmaticScrollRef.current = true
-    track.scrollTo({ left: index * step, behavior: "smooth" })
+    scrollTrackLeft(track, index * step)
     setActiveIndex(index)
     window.setTimeout(() => {
       programmaticScrollRef.current = false
@@ -198,7 +229,7 @@ function SwipeCarousel<T>({
             event.stopPropagation()
             event.preventDefault()
           }}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain touch-pan-x"
+          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x"
           style={{ gap: CARD_GAP_PX }}
         >
           {items.map((item, index) => {
@@ -345,15 +376,20 @@ function VariantPhotoRow({
 }) {
   const { t, format } = useLocale()
 
-  const Shell = isSelected ? "div" : WizardGlass
-
   return (
-    <Shell
+    <div
       className={cn(
-        "flex flex-col gap-3 rounded-lg p-3 transition-colors",
+        "relative rounded-lg p-3 transition-colors",
         isSelected && selectedCardClassName
       )}
     >
+      {isSelected ? null : (
+        <WizardGlass
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-lg"
+        />
+      )}
+      <div className="relative z-10 flex flex-col gap-3">
       <button
         type="button"
         aria-pressed={isSelected}
@@ -404,7 +440,8 @@ function VariantPhotoRow({
           )}
         />
       ) : null}
-    </Shell>
+      </div>
+    </div>
   )
 }
 
