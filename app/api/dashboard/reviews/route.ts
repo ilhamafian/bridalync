@@ -3,12 +3,14 @@ import { NextRequest } from "next/server";
 import { createReview, reviewModel } from "@/models/Review";
 import {
   createManualReviewSchema,
+  firstReviewError,
   toDashboardReview,
 } from "@/schemas/reviewSchema";
 import { toIdString } from "@/schemas/objectId";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
+import { isFreelancerReviewImageUrl } from "@/utils/reviews";
 
 async function getAuthorizedUserId() {
   const user = await getSessionUser();
@@ -44,7 +46,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createManualReviewSchema.safeParse(body);
     if (!parsed.success) {
-      return createResponse({ error: parsed.error.format() }, 400);
+      return createResponse({ error: firstReviewError(parsed.error) }, 400);
+    }
+
+    const imageUrls = parsed.data.image_urls ?? [];
+    if (
+      imageUrls.some((url) => !isFreelancerReviewImageUrl(url, userId))
+    ) {
+      return createResponse({ error: "Invalid photo." }, 400);
     }
 
     const review = await createReview({
@@ -52,8 +61,8 @@ export async function POST(req: NextRequest) {
       source: "manual",
       clientName: parsed.data.clientName.trim(),
       event_date: parsed.data.event_date,
-      comment: parsed.data.comment?.trim() || undefined,
-      image_urls: parsed.data.image_urls ?? [],
+      comment: parsed.data.comment,
+      image_urls: imageUrls,
     });
 
     return createResponse({ review: toDashboardReview(review) }, 201);

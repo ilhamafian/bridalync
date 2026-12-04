@@ -3,6 +3,7 @@ import { ZodSchema } from "zod";
 
 import { reviewModel } from "@/models/Review";
 import {
+  firstReviewError,
   reviewSchema,
   updateManualReviewSchema,
   toDashboardReview,
@@ -12,6 +13,7 @@ import { toIdString } from "@/schemas/objectId";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
+import { isFreelancerReviewImageUrl } from "@/utils/reviews";
 
 async function getAuthorizedUserId() {
   const user = await getSessionUser();
@@ -48,7 +50,15 @@ export async function PATCH(
     const body = await req.json();
     const parsed = updateManualReviewSchema.safeParse(body);
     if (!parsed.success) {
-      return createResponse({ error: parsed.error.format() }, 400);
+      return createResponse({ error: firstReviewError(parsed.error) }, 400);
+    }
+
+    if (
+      parsed.data.image_urls?.some(
+        (url) => !isFreelancerReviewImageUrl(url, userId)
+      )
+    ) {
+      return createResponse({ error: "Invalid photo." }, 400);
     }
 
     const update: Partial<Review> = {};

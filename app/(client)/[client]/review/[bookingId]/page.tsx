@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { compressImageFile } from "@/utils/image/compressClient";
 import {
   formatReviewEventDate,
+  MAX_REVIEW_COMMENT_LENGTH,
   MAX_REVIEW_IMAGES,
   REVIEW_IMAGE_MAX_EDGE,
 } from "@/utils/reviews";
@@ -272,7 +273,7 @@ export default function BookingReviewPage() {
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             placeholder={t.reviewPlaceholder}
-            maxLength={2000}
+            maxLength={MAX_REVIEW_COMMENT_LENGTH}
             rows={6}
             className="mt-4 bg-white/60 dark:bg-white/5"
           />

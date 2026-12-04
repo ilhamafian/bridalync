@@ -8,13 +8,18 @@ import {
   getBookingEventDate,
   isBookingReviewable,
   isReviewImageUrlForBooking,
+  MAX_REVIEW_COMMENT_LENGTH,
   MAX_REVIEW_IMAGES,
 } from "@/utils/reviews";
 import { getFreelancerByUsername } from "@/utils/users";
 
 const submitBookingReviewSchema = z.object({
   client: z.string().trim().min(1),
-  comment: z.string().trim().min(1, "Please write a short review").max(2000),
+  comment: z
+    .string()
+    .trim()
+    .min(1, "Please write a short review")
+    .max(MAX_REVIEW_COMMENT_LENGTH),
   image_urls: z.array(z.string().trim().min(1)).max(MAX_REVIEW_IMAGES).default([]),
 });
 
