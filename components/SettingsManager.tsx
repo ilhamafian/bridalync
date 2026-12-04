@@ -115,6 +115,53 @@ const textareaClassName = cn(
   "placeholder:text-muted-foreground",
   "outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 );
+
+/** `<input type="time">` may include seconds; slots are stored as HH:mm. */
+function toHmTime(value: string) {
+  const match = /^(\d{2}:\d{2})/.exec(value);
+  return match?.[1] ?? "";
+}
+
+type TimeSlotDraft = TimeSlot & { id: string };
+
+function timeSlotDraft(slot: TimeSlot, id: string): TimeSlotDraft {
+  return { id, startTime: slot.startTime, endTime: slot.endTime };
+}
+
+/**
+ * Uncontrolled on purpose. Writing `value` back on each change (or keying the
+ * row by the time) resets the native picker after the first tap, so the field
+ * never shows the time the user finished on.
+ */
+function TimeField({
+  className,
+  defaultValue,
+  ariaLabel,
+  onValueChange,
+}: {
+  className?: string;
+  defaultValue: string;
+  ariaLabel: string;
+  onValueChange: (value: string) => void;
+}) {
+  return (
+    <Input
+      className={className}
+      type="time"
+      defaultValue={defaultValue}
+      aria-label={ariaLabel}
+      onChange={(event) => {
+        const next = toHmTime(event.currentTarget.value);
+        if (next) onValueChange(next);
+      }}
+      onBlur={(event) => {
+        const next = toHmTime(event.currentTarget.value);
+        if (next) onValueChange(next);
+      }}
+    />
+  );
+}
+
 const ROLE_OPTIONS: { value: UserRole; icon: Icon }[] = [
   { value: "makeupartist", icon: IconBrush },
   { value: "groomstylist", icon: IconMan },
@@ -282,15 +329,21 @@ export function SettingsManager({
   const [terms, setTerms] = useState(
     initialSettings.invoice.terms_and_conditions
   );
-  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>(
-    initialSettings.time_slots
+  const [timeSlots, setTimeSlots] = useState<TimeSlotDraft[]>(() =>
+    initialSettings.time_slots.map((slot, index) =>
+      timeSlotDraft(slot, `slot-${index}`)
+    )
   );
+  const [timeSlotsVersion, setTimeSlotsVersion] = useState(0);
+  const addedSlotCount = useRef(0);
+  const timeSlotsRef = useRef(timeSlots);
   const [morningCallEnabled, setMorningCallEnabled] = useState(
     initialSettings.morning_call?.enabled ?? false
   );
   const [morningCallBefore, setMorningCallBefore] = useState(
     initialSettings.morning_call?.before ?? DEFAULT_MORNING_CALL_BEFORE
   );
+  const morningCallBeforeRef = useRef(morningCallBefore);
   const [morningCallPrice, setMorningCallPrice] = useState(
     String(initialSettings.morning_call?.price ?? "")
   );
@@ -359,6 +412,24 @@ export function SettingsManager({
     router.replace("/dashboard/settings/payment-method", { scroll: false });
   }, [router, searchParams]);
 
+  function commitTimeSlots(next: TimeSlotDraft[]) {
+    timeSlotsRef.current = next;
+    setTimeSlots(next);
+  }
+
+  function updateTimeSlot(index: number, patch: Partial<TimeSlot>) {
+    commitTimeSlots(
+      timeSlotsRef.current.map((slot, i) =>
+        i === index ? { ...slot, ...patch } : slot
+      )
+    );
+  }
+
+  function commitMorningCallBefore(value: string) {
+    morningCallBeforeRef.current = value;
+    setMorningCallBefore(value);
+  }
+
   function clearSectionFeedback(section: SectionKey) {
     setSectionError((current) => ({ ...current, [section]: undefined }));
     setSectionSuccess((current) => ({ ...current, [section]: undefined }));
@@ -378,9 +449,14 @@ export function SettingsManager({
     setCompanyReg(next.invoice.company_registration_number ?? "");
     setCompanyLogo(next.invoice.company_logo ?? "");
     setTerms(next.invoice.terms_and_conditions);
-    setTimeSlots(next.time_slots);
+    commitTimeSlots(
+      next.time_slots.map((slot, index) =>
+        timeSlotDraft(slot, `slot-${index}`)
+      )
+    );
+    setTimeSlotsVersion((version) => version + 1);
     setMorningCallEnabled(next.morning_call?.enabled ?? false);
-    setMorningCallBefore(
+    commitMorningCallBefore(
       next.morning_call?.before ?? DEFAULT_MORNING_CALL_BEFORE
     );
     setMorningCallPrice(String(next.morning_call?.price ?? ""));
@@ -620,7 +696,8 @@ export function SettingsManager({
   }
 
   async function saveTimeSlots() {
-    if (timeSlots.length === 0) {
+    const slots = timeSlotsRef.current;
+    if (slots.length === 0) {
       setSectionError((current) => ({
         ...current,
         time_slots: "Add at least one time slot.",
@@ -628,7 +705,8 @@ export function SettingsManager({
       return;
     }
 
-    for (const slot of timeSlots) {
+    const morningCallBeforeValue = morningCallBeforeRef.current;
+    for (const slot of slots) {
       if (!slot.startTime || !slot.endTime) {
         setSectionError((current) => ({
           ...current,
@@ -647,7 +725,7 @@ export function SettingsManager({
 
     const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
     if (morningCallEnabled) {
-      if (!morningCallBefore) {
+      if (!morningCallBeforeValue) {
         setSectionError((current) => ({
           ...current,
           time_slots: "Pick the morning call time.",
@@ -664,10 +742,13 @@ export function SettingsManager({
     }
 
     const saved = await patchSettings("time_slots", {
-      time_slots: timeSlots,
+      time_slots: slots.map(({ startTime, endTime }) => ({
+        startTime,
+        endTime,
+      })),
       morning_call: {
         enabled: morningCallEnabled,
-        before: morningCallBefore || DEFAULT_MORNING_CALL_BEFORE,
+        before: morningCallBeforeValue || DEFAULT_MORNING_CALL_BEFORE,
         price: Number.isFinite(price) && price > 0 ? price : 0,
         show_price: morningCallShowPrice,
       },
@@ -749,12 +830,6 @@ export function SettingsManager({
     } finally {
       setConnectingStripe(false);
     }
-  }
-
-  function updateTimeSlot(index: number, patch: Partial<TimeSlot>) {
-    setTimeSlots((current) =>
-      current.map((slot, i) => (i === index ? { ...slot, ...patch } : slot))
-    );
   }
 
   if (category === "pricing-model") {
@@ -1126,27 +1201,25 @@ export function SettingsManager({
           <SettingsList >
             {timeSlots.map((slot, index) => (
               <div
-                key={`${slot.startTime}-${slot.endTime}-${index}`}
+                key={`${timeSlotsVersion}-${slot.id}`}
                 className="flex items-center gap-2 py-3 pr-2 pl-4"
               >
                 <IconBadge icon={IconClock} />
-                <Input
+                <TimeField
                   className={cn(inputClassName, "min-w-0 flex-1 px-2")}
-                  type="time"
-                  value={slot.startTime}
-                  aria-label="Start time"
-                  onChange={(event) =>
-                    updateTimeSlot(index, { startTime: event.target.value })
+                  defaultValue={slot.startTime}
+                  ariaLabel="Start time"
+                  onValueChange={(startTime) =>
+                    updateTimeSlot(index, { startTime })
                   }
                 />
                 <span className="text-muted-foreground"> - </span>
-                <Input
+                <TimeField
                   className={cn(inputClassName, "min-w-0 flex-1 px-2")}
-                  type="time"
-                  value={slot.endTime}
-                  aria-label="End time"
-                  onChange={(event) =>
-                    updateTimeSlot(index, { endTime: event.target.value })
+                  defaultValue={slot.endTime}
+                  ariaLabel="End time"
+                  onValueChange={(endTime) =>
+                    updateTimeSlot(index, { endTime })
                   }
                 />
                 <Button
@@ -1156,8 +1229,8 @@ export function SettingsManager({
                   className="shrink-0"
                   disabled={timeSlots.length <= 1}
                   onClick={() =>
-                    setTimeSlots((current) =>
-                      current.filter((_, i) => i !== index)
+                    commitTimeSlots(
+                      timeSlotsRef.current.filter((_, i) => i !== index)
                     )
                   }
                   aria-label="Remove time slot"
@@ -1169,12 +1242,16 @@ export function SettingsManager({
             <button
               type="button"
               className={settingsRowClassName}
-              onClick={() =>
-                setTimeSlots((current) => [
-                  ...current,
-                  { startTime: "09:00", endTime: "10:00" },
-                ])
-              }
+              onClick={() => {
+                addedSlotCount.current += 1;
+                commitTimeSlots([
+                  ...timeSlotsRef.current,
+                  timeSlotDraft(
+                    { startTime: "09:00", endTime: "10:00" },
+                    `slot-added-${addedSlotCount.current}`
+                  ),
+                ]);
+              }}
             >
               <IconBadge icon={IconPlus} />
               <RowText title="Add slot" />
@@ -1199,13 +1276,12 @@ export function SettingsManager({
           {morningCallEnabled ? (
             <SettingsCard >
               <Field label="Sessions starting before">
-                <Input
+                <TimeField
+                  key={timeSlotsVersion}
                   className={inputClassName}
-                  type="time"
-                  value={morningCallBefore}
-                  onChange={(event) =>
-                    setMorningCallBefore(event.target.value)
-                  }
+                  defaultValue={morningCallBefore}
+                  ariaLabel="Sessions starting before"
+                  onValueChange={commitMorningCallBefore}
                 />
               </Field>
               <Field label="Charge per session (RM)">

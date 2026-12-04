@@ -19,12 +19,15 @@ function isTimeInput(target: EventTarget | null): target is HTMLInputElement {
 }
 
 /**
- * Every time field is picker-only. On desktop the native clock icon is the
- * only hit target, so that target is stretched over the whole control.
- * Typing and pasting are ignored.
+ * Every time field is picker-only. Typing and pasting are ignored. On desktop
+ * the clock icon is the only native hit target, so a click anywhere on the
+ * field opens the same picker. The icon stays in its normal place; stretching
+ * it across the control pins a tiny clock on top of the hour.
  */
 export function TimeInputBehavior() {
   useEffect(() => {
+    const desktopPointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+
     function blockTyping(event: KeyboardEvent) {
       if (!isTimeInput(event.target) || event.target.disabled) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -37,11 +40,29 @@ export function TimeInputBehavior() {
       event.preventDefault();
     }
 
+    function openPicker(event: PointerEvent) {
+      if (!desktopPointer.matches) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const target = event.target;
+      if (!isTimeInput(target) || target.disabled || target.readOnly) return;
+      if (typeof target.showPicker !== "function") return;
+      // The clock icon already opens the picker. Opening it again closes it.
+      const rect = target.getBoundingClientRect();
+      if (event.clientX >= rect.right - 32) return;
+      try {
+        target.showPicker();
+      } catch {
+        // Already open, or this browser only allows the native icon.
+      }
+    }
+
     document.addEventListener("keydown", blockTyping, true);
     document.addEventListener("paste", blockPaste, true);
+    document.addEventListener("pointerdown", openPicker);
     return () => {
       document.removeEventListener("keydown", blockTyping, true);
       document.removeEventListener("paste", blockPaste, true);
+      document.removeEventListener("pointerdown", openPicker);
     };
   }, []);
 
@@ -49,17 +70,10 @@ export function TimeInputBehavior() {
     <style>{`
       @media (hover: hover) and (pointer: fine) {
         input[type="time"]:not(:disabled) {
-          position: relative;
           cursor: pointer;
         }
 
         input[type="time"]::-webkit-calendar-picker-indicator {
-          position: absolute;
-          inset: 0;
-          width: auto;
-          height: auto;
-          margin: 0;
-          padding: 0;
           cursor: pointer;
         }
 

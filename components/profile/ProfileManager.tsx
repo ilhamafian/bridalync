@@ -411,9 +411,11 @@ export function ProfileManager({
             <RowText
               title="View reviews"
               description={
-                reviewCount === 1
-                  ? "1 review on your public profile"
-                  : `${reviewCount} reviews on your public profile`
+                reviewCount === 0
+                  ? "None yet. Add reviews from past clients"
+                  : reviewCount === 1
+                    ? "1 review on your public profile"
+                    : `${reviewCount} reviews on your public profile`
               }
             />
             <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />

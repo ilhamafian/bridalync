@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  isFutureReviewEventDate,
+  MAX_REVIEW_COMMENT_LENGTH,
+  MAX_REVIEW_IMAGES,
+} from "@/utils/reviews";
+
 import { objectIdSchema } from "./objectId";
 
 const reviewImageUrlSchema = z.string().trim().min(1).max(2000);
@@ -16,7 +22,7 @@ export const reviewSchema = z.object({
   /** Legacy — ratings are no longer collected. */
   rating: z.number().int().min(1).max(5).optional(),
   comment: z.string().optional(),
-  image_urls: z.array(reviewImageUrlSchema).max(5).default([]),
+  image_urls: z.array(reviewImageUrlSchema).max(MAX_REVIEW_IMAGES).default([]),
   created_at: z.coerce.date().optional(),
   updated_at: z.coerce.date().optional(),
 });
@@ -25,10 +31,23 @@ export type Review = z.infer<typeof reviewSchema>;
 
 export const createManualReviewSchema = z.object({
   clientName: z.string().trim().min(1, "Client name is required").max(120),
-  event_date: z.coerce.date(),
-  comment: z.string().trim().optional(),
-  image_urls: z.array(reviewImageUrlSchema).max(5).default([]),
+  event_date: z.coerce
+    .date()
+    .refine(
+      (date) => !isFutureReviewEventDate(date),
+      "Event date can't be in the future"
+    ),
+  comment: z
+    .string()
+    .trim()
+    .min(1, "Write a short review")
+    .max(MAX_REVIEW_COMMENT_LENGTH),
+  image_urls: z.array(reviewImageUrlSchema).max(MAX_REVIEW_IMAGES).default([]),
 });
+
+export function firstReviewError(error: z.ZodError) {
+  return error.issues[0]?.message ?? "Check the review and try again.";
+}
 
 export type CreateManualReview = z.infer<typeof createManualReviewSchema>;
 
