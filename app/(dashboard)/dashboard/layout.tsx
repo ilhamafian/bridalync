@@ -66,13 +66,13 @@ export default async function DashboardLayout({
       color={user.theme_color ?? DEFAULT_THEME_COLOR}
     >
       <TooltipProvider>
-        <div className="dashboard-theme safe-area-top relative flex h-full min-h-0 overflow-hidden">
+        <div className="dashboard-theme safe-area-top relative flex h-full min-h-0 overflow-hidden text-foreground">
           <AnimatedFlow
             flowSpeed={0.9}
             distortionWarp={1.4}
             filmGrain={0.25}
             rotationAngle={120}
-            className="pointer-events-none absolute inset-0 min-h-0"
+            className="pointer-events-none absolute inset-0 z-0 min-h-0"
           />
           <UnreadNotificationsProvider>
             <DashboardSidebar
@@ -80,7 +80,7 @@ export default async function DashboardLayout({
               profilePreviewUrl={profilePreviewUrl}
               profilePhotoUrl={profilePhotoUrl}
             />
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
               <SiteHeader />
               <DashboardScrollArea>
                 <div className="@container/main flex flex-1 flex-col gap-2">

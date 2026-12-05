@@ -115,40 +115,44 @@ export function LiquidGlass({
     let cancelled = false;
 
     (async () => {
-      const mapUrl = await generateDisplacementBlobUrl({
-        width: size.w,
-        height: size.h,
-        radius: Math.min(radius, size.w / 2, size.h / 2),
-        bevelDepth: Math.min(bevelDepth, Math.min(size.w, size.h) / 2),
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-      });
-      // Decode the map before the filter attaches.
-      await new Promise<void>((resolve) => {
-        const img = new Image();
-        img.onload = img.onerror = () => resolve();
-        img.src = mapUrl;
-      });
-      if (cancelled) {
-        URL.revokeObjectURL(mapUrl);
-        return;
-      }
-      if (blobRef.current) URL.revokeObjectURL(blobRef.current);
-      blobRef.current = mapUrl;
-
-      // Fresh id each rebuild, because browsers cache filter output by id.
-      const id = `lg-${reactId}-${size.w}x${size.h}-${Date.now().toString(36)}`;
-      setFilter({
-        id,
-        svg: buildFilterSvg({
-          id,
-          mapUrl,
+      try {
+        const mapUrl = await generateDisplacementBlobUrl({
           width: size.w,
           height: size.h,
-          scale,
-          aberration,
-          frost,
-        }),
-      });
+          radius: Math.min(radius, size.w / 2, size.h / 2),
+          bevelDepth: Math.min(bevelDepth, Math.min(size.w, size.h) / 2),
+          dpr: Math.min(window.devicePixelRatio || 1, 2),
+        });
+        // Decode the map before the filter attaches.
+        await new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = img.onerror = () => resolve();
+          img.src = mapUrl;
+        });
+        if (cancelled) {
+          URL.revokeObjectURL(mapUrl);
+          return;
+        }
+        if (blobRef.current) URL.revokeObjectURL(blobRef.current);
+        blobRef.current = mapUrl;
+
+        // Fresh id each rebuild, because browsers cache filter output by id.
+        const id = `lg-${reactId}-${size.w}x${size.h}-${Date.now().toString(36)}`;
+        setFilter({
+          id,
+          svg: buildFilterSvg({
+            id,
+            mapUrl,
+            width: size.w,
+            height: size.h,
+            scale,
+            aberration,
+            frost,
+          }),
+        });
+      } catch {
+        if (!cancelled) setMode("simple");
+      }
     })();
 
     return () => {
@@ -230,7 +234,17 @@ function prefersReducedTransparency() {
 function isSafariLike() {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
-  return /Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR/.test(ua);
+  // Safari includes its token. Chromium on desktop includes Chrome/Edg instead.
+  if (/Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS|EdgiOS/.test(ua)) {
+    return true;
+  }
+  // iOS WKWebView, including the Capacitor shell, is WebKit but its user
+  // agent has no "Safari" token. An SVG backdrop-filter still paints the
+  // glass shape there and drops the text and icons inside it.
+  const ios =
+    /iPhone|iPad|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return ios && /AppleWebKit/.test(ua);
 }
 
 /* ---------------------------------------------------------------------------

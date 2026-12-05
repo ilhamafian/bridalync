@@ -64,7 +64,7 @@ export default function RootLayout({
         cormorant.variable
       )}
     >
-      <body suppressHydrationWarning className="min-h-dvh font-sans">
+      <body suppressHydrationWarning className="min-h-dvh font-sans text-foreground">
         <ServiceWorkerNavigation />
         <TimeInputBehavior />
         {children}
