@@ -5,6 +5,7 @@ import { SettingModel } from "@/models/Setting";
 import { UserModel } from "@/models/User";
 import { toIdString } from "@/schemas/objectId";
 import {
+  DEFAULT_NAVIGATION_APP,
   hasManualTransferDetails,
   settingUpdateSchema,
   type Setting,
@@ -33,6 +34,7 @@ function serializeSetting(setting: WithId<Setting>) {
     client_info: setting.client_info ?? {},
     booking_requests: setting.booking_requests ?? false,
     show_whatsapp_button: setting.show_whatsapp_button ?? true,
+    navigation_app: setting.navigation_app ?? DEFAULT_NAVIGATION_APP,
     max_booking_year: setting.max_booking_year,
     booking_until: setting.booking_until,
     created_at: setting.created_at,
@@ -113,6 +115,10 @@ function mergeSettingsUpdate(
 
   if (patch.show_whatsapp_button !== undefined) {
     update.show_whatsapp_button = patch.show_whatsapp_button;
+  }
+
+  if (patch.navigation_app !== undefined) {
+    update.navigation_app = patch.navigation_app;
   }
 
   if (patch.max_booking_year !== undefined) {

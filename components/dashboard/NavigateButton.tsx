@@ -2,13 +2,10 @@
 
 import { IconNavigation } from "@tabler/icons-react";
 
+import { useNavigationPreference } from "@/components/dashboard/NavigationPreferenceProvider";
 import { Button } from "@/components/ui/button";
-import {
-  buildGoogleMapsNavigateUrl,
-  buildWazeDeepLink,
-  buildWazeNavigateUrl,
-} from "@/utils/maps";
 import { cn } from "@/lib/utils";
+import { openNavigation } from "@/utils/maps";
 
 type NavigateButtonProps = {
   lat: number;
@@ -23,23 +20,10 @@ export function NavigateButton({
   disabled = false,
   className,
 }: NavigateButtonProps) {
+  const { app } = useNavigationPreference();
+
   function handleNavigate() {
-    const wazeApp = buildWazeDeepLink(lat, lng);
-    const wazeWeb = buildWazeNavigateUrl(lat, lng);
-    const googleMaps = buildGoogleMapsNavigateUrl(lat, lng);
-
-    const startedAt = Date.now();
-    window.location.href = wazeApp;
-
-    window.setTimeout(() => {
-      // If the page is still here, Waze app likely didn't open — try web, then Google.
-      if (Date.now() - startedAt < 1600) {
-        const wazeWindow = window.open(wazeWeb, "_blank", "noopener,noreferrer");
-        if (!wazeWindow) {
-          window.open(googleMaps, "_blank", "noopener,noreferrer");
-        }
-      }
-    }, 700);
+    openNavigation(app, lat, lng);
   }
 
   return (

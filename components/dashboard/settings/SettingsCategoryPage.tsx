@@ -10,6 +10,7 @@ import { getSettingsCategoryMeta } from "@/components/dashboard/settings/categor
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
 import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { GoogleCalendarImport } from "@/components/dashboard/settings/GoogleCalendarImport";
+import { NavigationSettings } from "@/components/dashboard/settings/NavigationSettings";
 import { ResetPasswordSettings } from "@/components/dashboard/settings/ResetPasswordSettings";
 import { SettingsMenu } from "@/components/dashboard/settings/SettingsPage";
 import { ThemeSettings } from "@/components/dashboard/settings/ThemeSettings";
@@ -108,6 +109,7 @@ export function SettingsCategoryPage({
             />
             {category === "google-calendar" ? <GoogleCalendarImport /> : null}
           </Suspense>
+          {category === "navigation" ? <NavigationSettings /> : null}
           {category === "theme" ? <ThemeSettings /> : null}
           {category === "notifications" ? <PwaSettingsCard /> : null}
           {category === "password" ? (

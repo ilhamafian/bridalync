@@ -49,6 +49,7 @@ export const SETTINGS_CATEGORIES = [
   "invoice",
   "messages",
   "google-calendar",
+  "navigation",
   "theme",
   "notifications",
   "password",

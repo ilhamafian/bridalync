@@ -190,6 +190,11 @@ export const morningCallSettingSchema = z.object({
 
 export type MorningCallSetting = z.infer<typeof morningCallSettingSchema>;
 
+/** App opened by the dashboard Navigate button. Missing = Waze. */
+export const navigationAppSchema = z.enum(["waze", "google_maps"]);
+export type NavigationApp = z.infer<typeof navigationAppSchema>;
+export const DEFAULT_NAVIGATION_APP: NavigationApp = "waze";
+
 export function getDefaultTimeSlots(
   chargeBy: "package" | "style"
 ): TimeSlot[] {
@@ -222,6 +227,8 @@ export const settingSchema = z.object({
    * Missing = shown. Off hides both until a payment is submitted.
    */
   show_whatsapp_button: z.boolean().optional(),
+  /** Dashboard Navigate opens this app. Missing = Waze. */
+  navigation_app: navigationAppSchema.optional(),
   /** Legacy: highest calendar year clients may book. Superseded by `booking_until`. */
   max_booking_year: z.number().int().optional(),
   /** Last date (YYYY-MM-DD, inclusive) clients may book. Unset = 31 Dec of `max_booking_year`. */
@@ -249,6 +256,7 @@ export const settingUpdateSchema = z.object({
   client_info: clientInfoSettingSchema.optional(),
   booking_requests: z.boolean().optional(),
   show_whatsapp_button: z.boolean().optional(),
+  navigation_app: navigationAppSchema.optional(),
   max_booking_year: z.number().int().optional(),
   booking_until: bookingUntilSchema.optional(),
 });

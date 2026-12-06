@@ -27,6 +27,7 @@ import { HotDatesPage } from "@/components/dashboard/hot-dates/HotDatesPage";
 import { NotificationsPage } from "@/components/dashboard/NotificationsPage";
 import { PaymentsPage } from "@/components/dashboard/payments/PaymentsPage";
 import { SettingsCategoryPage } from "@/components/dashboard/settings/SettingsCategoryPage";
+import { NavigationPreferenceProvider } from "@/components/dashboard/NavigationPreferenceProvider";
 import { PaymentMethodProvider } from "@/components/dashboard/PaymentMethodProvider";
 import { StyleTermsProvider } from "@/components/dashboard/StyleTermsProvider";
 import { SettingsPage } from "@/components/dashboard/settings/SettingsPage";
@@ -224,6 +225,9 @@ export function DashboardShell({ data }: { data: DashboardData }) {
     <PaymentMethodProvider
       initialMethod={data.settings.initialSettings.payment.method}
     >
+    <NavigationPreferenceProvider
+      initialApp={data.settings.initialSettings.navigation_app}
+    >
     <Fragment key={refreshVersion}>
       <Section id="home" active={active}>
         <DashboardHome
@@ -401,6 +405,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
         <ReviewsManager reviews={reviews} onReviewsChange={setReviews} />
       </Section>
     </Fragment>
+    </NavigationPreferenceProvider>
     </PaymentMethodProvider>
     </StyleTermsProvider>
   );

@@ -19,6 +19,7 @@ import type { Package } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
 import { toDashboardReview } from "@/schemas/reviewSchema";
 import {
+  DEFAULT_NAVIGATION_APP,
   getDefaultTimeSlots,
   invoiceSettingSchema,
   paymentSettingSchema,
@@ -317,6 +318,7 @@ export async function loadDashboardData(
         client_info: settings.client_info ?? {},
         booking_requests: settings.booking_requests ?? false,
         show_whatsapp_button: settings.show_whatsapp_button ?? true,
+        navigation_app: settings.navigation_app ?? DEFAULT_NAVIGATION_APP,
         max_booking_year: settings.max_booking_year,
       },
       freelancerName,

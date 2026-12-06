@@ -49,6 +49,7 @@ import {
   hasManualTransferDetails,
   type AccommodationProvider,
   type MorningCallSetting,
+  type NavigationApp,
   type PaymentMethod,
   type RegionId,
   type RegionPrices,
@@ -101,6 +102,7 @@ export type SettingsItem = {
   client_info: ClientInfoSetting;
   booking_requests: boolean;
   show_whatsapp_button?: boolean;
+  navigation_app: NavigationApp;
   max_booking_year?: number;
 };
 

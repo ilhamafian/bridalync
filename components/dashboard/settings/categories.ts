@@ -1,6 +1,7 @@
 import {
   IconBell,
   IconBrandGoogle,
+  IconNavigation,
   IconCalendarQuestion,
   IconCar,
   IconClock,
@@ -32,7 +33,10 @@ export const SETTINGS_GROUPS: { title: string; categories: SettingsCategory[] }[
     ],
   },
   { title: "Payments", categories: ["payment-method", "invoice"] },
-  { title: "App", categories: ["google-calendar", "theme", "notifications"] },
+  {
+    title: "App",
+    categories: ["google-calendar", "navigation", "theme", "notifications"],
+  },
   { title: "Account", categories: ["password"] },
 ];
 
@@ -84,6 +88,11 @@ export const SETTINGS_CATEGORY_META: Record<
     label: "Message templates",
     description: "WhatsApp messages you send to clients.",
     icon: IconMessage,
+  },
+  navigation: {
+    label: "Navigation preference",
+    description: "Choose whether Navigate opens Google Maps or Waze.",
+    icon: IconNavigation,
   },
   "google-calendar": {
     label: "Google Calendar",
