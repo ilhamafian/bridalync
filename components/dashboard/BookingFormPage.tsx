@@ -67,7 +67,7 @@ export function BookingFormPage({
     <div className="flex flex-col gap-4 px-4 md:px-8">
       <BackButton />
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-      <GlassCard className="p-4 [--liquid-glass-fill:rgb(255_255_255/0.72)] dark:[--liquid-glass-fill:rgb(24_24_27/0.78)]">
+      <GlassCard className="min-w-0 p-4 [--liquid-glass-fill:rgb(255_255_255/0.72)] dark:[--liquid-glass-fill:rgb(24_24_27/0.78)]">
         <BookingForm
           key={booking?._id ?? "new"}
           booking={booking}

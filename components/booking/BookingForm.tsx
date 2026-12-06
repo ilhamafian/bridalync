@@ -462,7 +462,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label>{label}</Label>
       {children}
     </div>
@@ -1298,7 +1298,7 @@ export function BookingForm({
 
   return (
     <MapsProvider>
-      <div className={cn("flex flex-col gap-4", className)}>
+      <div className={cn("flex min-w-0 flex-col gap-4", className)}>
         <Field label="Client name">
           <Input
             className={inputClassName}
@@ -1712,7 +1712,7 @@ export function BookingForm({
 
         <Separator />
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <Label>Sessions</Label>
           {dayMode && form.sessions.length > 1 ? (
             <p className="text-xs text-muted-foreground">
@@ -1729,7 +1729,7 @@ export function BookingForm({
           {form.sessions.map((session, index) => (
             <div
               key={session.client_key}
-              className="flex flex-col gap-3 rounded-lg border border-border p-3"
+              className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3"
             >
               {isGoogleImport ? (
                 <>
@@ -1802,7 +1802,7 @@ export function BookingForm({
                 />
               </Field>
               {isOthers ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                   <Field label="Start time">
                     <Input
                       className={inputClassName}

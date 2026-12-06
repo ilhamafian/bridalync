@@ -68,6 +68,43 @@ export function TimeInputBehavior() {
 
   return (
     <style>{`
+      /* Tailwind's preflight sizes these with 1lh and inline-flex. On a phone
+         that paints the segments outside the box, so date / time fields in a
+         narrow card overlap. Desktop keeps the native clock icon. */
+      @media (hover: none) and (pointer: coarse) {
+        input[type="date"],
+        input[type="time"],
+        input[type="datetime-local"] {
+          display: block;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          -webkit-appearance: none;
+          appearance: none;
+        }
+
+        input[type="date"]::-webkit-date-and-time-value,
+        input[type="time"]::-webkit-date-and-time-value,
+        input[type="datetime-local"]::-webkit-date-and-time-value {
+          margin: 0;
+          min-height: 1.5em;
+          text-align: start;
+        }
+
+        input[type="date"]::-webkit-datetime-edit,
+        input[type="time"]::-webkit-datetime-edit,
+        input[type="datetime-local"]::-webkit-datetime-edit,
+        input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+        input[type="time"]::-webkit-datetime-edit-fields-wrapper,
+        input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper {
+          display: inline-block;
+          min-width: 0;
+          max-width: 100%;
+          padding: 0;
+          overflow: hidden;
+        }
+      }
+
       @media (hover: hover) and (pointer: fine) {
         input[type="time"]:not(:disabled) {
           cursor: pointer;
