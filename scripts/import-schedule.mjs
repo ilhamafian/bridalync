@@ -19,7 +19,22 @@
 // A line with no time or no place is shown and held back until
 // --allow-missing-time or --allow-missing-place is passed.
 //
-// --event Name     event title (default follows her role, otherwise Makeup)
+// Notes written with arrows are read as a block. A phone can sit on the same
+// line or the next one. Month headers ("MAKEUP JANUARY 2027") set the year,
+// and dates before the first header use --year (otherwise this year):
+//
+//   6/12 - 6AM ▶️ Husna Nikah ➡️ P.Sena kedah
+//   +60 13-785 2609
+//   MAKEUP JANUARY 2027
+//   2/1 - 6AM ▶️ TIA Nikah ➡️ Kulim
+//
+// Short places (SP, BM, K.Batas, Walkin, ...) are expanded before the Google
+// place search, and each saved booking is copied to her primary calendar.
+// On a packed day the end time stops at the next booking so they don't overlap.
+//
+// --event Name     event title when a line has none (default follows her role)
+// --year YYYY      year for arrow notes that appear before a dated month header
+// --parse-only     print the reading of an arrow file and do not touch the database
 // --oauth-env .env file to read Google client id/secret from when the env
 //                  file has none, so the calendar copy can refresh its token.
 //                  The calendar connection is never deleted from here.
@@ -32,6 +47,7 @@ import {
   randomUUID,
 } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { MongoClient, ObjectId } from "mongodb";
 
 const CONTACT_EMAIL = "imported@bridalync.app";
@@ -288,6 +304,525 @@ function parseSchedule(text, options) {
   return { rows, errors };
 }
 
+const MONTH_INDEX = {
+  january: 1,
+  february: 2,
+  march: 3,
+  april: 4,
+  may: 5,
+  june: 6,
+  july: 7,
+  august: 8,
+  september: 9,
+  october: 10,
+  november: 11,
+  december: 12,
+};
+
+/** Written place → search text. Keys are placeKey() of the note. */
+const PLACE_QUERIES = {
+  "p sena": "Pokok Sena, Kedah, Malaysia",
+  "p sena kedah": "Pokok Sena, Kedah, Malaysia",
+  "pokok sena": "Pokok Sena, Kedah, Malaysia",
+  "pokok sena kedah": "Pokok Sena, Kedah, Malaysia",
+  poksena: "Pokok Sena, Kedah, Malaysia",
+  "poksena kedah": "Pokok Sena, Kedah, Malaysia",
+  "tok elong": "Kampung Tok Elong, Bukit Mertajam, Penang, Malaysia",
+  "sungai petani": "Sungai Petani, Kedah, Malaysia",
+  "s petani": "Sungai Petani, Kedah, Malaysia",
+  "sg petani": "Sungai Petani, Kedah, Malaysia",
+  sp: "Sungai Petani, Kedah, Malaysia",
+  "sp arena": "Bizmilla SP Arena, Seberang Jaya, Penang, Malaysia",
+  "b baharu": "Bayan Baru, Penang, Malaysia",
+  "bayan baru": "Bayan Baru, Penang, Malaysia",
+  bynbaru: "Bayan Baru, Penang, Malaysia",
+  bayanbar: "Bayan Baru, Penang, Malaysia",
+  lunas: "Lunas, Kedah, Malaysia",
+  bertam: "Bertam, Kepala Batas, Penang, Malaysia",
+  "bertam resort": "Bertam, Kepala Batas, Penang, Malaysia",
+  kulim: "Kulim, Kedah, Malaysia",
+  "fuller kulim": "Fuller Hotel, Kulim, Kedah, Malaysia",
+  "b lepas": "Bayan Lepas, Penang, Malaysia",
+  "bayan lepas": "Bayan Lepas, Penang, Malaysia",
+  pgserai: "Padang Serai, Kedah, Malaysia",
+  "p serai": "Padang Serai, Kedah, Malaysia",
+  "padang serai": "Padang Serai, Kedah, Malaysia",
+  "b minyak": "Bukit Minyak, Penang, Malaysia",
+  bminyak: "Bukit Minyak, Penang, Malaysia",
+  bm: "Bukit Mertajam, Penang, Malaysia",
+  "k batas": "Kepala Batas, Penang, Malaysia",
+  kbatas: "Kepala Batas, Penang, Malaysia",
+  "kepala batas": "Kepala Batas, Penang, Malaysia",
+  kb: "Kepala Batas, Penang, Malaysia",
+  "ara kuda": "Ara Kuda, Penang, Malaysia",
+  "p buntar": "Parit Buntar, Perak, Malaysia",
+  "parit buntar": "Parit Buntar, Perak, Malaysia",
+  "p b": "Parit Buntar, Perak, Malaysia",
+  prai: "Prai, Penang, Malaysia",
+  pendang: "Pendang, Kedah, Malaysia",
+  langgar: "Langgar, Alor Setar, Kedah, Malaysia",
+  butterworth: "Butterworth, Penang, Malaysia",
+  "pmtg pauh": "Permatang Pauh, Penang, Malaysia",
+  "p pauh": "Permatang Pauh, Penang, Malaysia",
+  "permatang pauh": "Permatang Pauh, Penang, Malaysia",
+  "t gelugor": "Tasek Gelugor, Penang, Malaysia",
+  "tasek gelugor": "Tasek Gelugor, Penang, Malaysia",
+  "tasik gelugor": "Tasek Gelugor, Penang, Malaysia",
+  "the light": "The Light Hotel, Seberang Jaya, Penang, Malaysia",
+  "pajak song": "Pajak Song, Kepala Batas, Penang, Malaysia",
+  jawi: "Jawi, Penang, Malaysia",
+  robina: "Taman Robina, Butterworth, Penang, Malaysia",
+  iconic: "Iconic Hotel, Icon City, Bukit Mertajam, Penang, Malaysia",
+  "simpang 4": "Simpang Empat, Penang, Malaysia",
+  s4: "Simpang Empat, Penang, Malaysia",
+  "alor setar": "Alor Setar, Kedah, Malaysia",
+  "a setar": "Alor Setar, Kedah, Malaysia",
+  as: "Alor Setar, Kedah, Malaysia",
+  georgetown: "George Town, Penang, Malaysia",
+  "george town": "George Town, Penang, Malaysia",
+  "g chempedak": "Guar Chempedak, Kedah, Malaysia",
+  "guar chempedak": "Guar Chempedak, Kedah, Malaysia",
+  alma: "Alma, Bukit Mertajam, Penang, Malaysia",
+  "alma jaya": "Alma Jaya, Bukit Mertajam, Penang, Malaysia",
+  "sg ara": "Sungai Ara, Penang, Malaysia",
+  "sungai ara": "Sungai Ara, Penang, Malaysia",
+  penaga: "Penaga, Penang, Malaysia",
+  "machang bubuk": "Machang Bubok, Penang, Malaysia",
+  "machang bubok": "Machang Bubok, Penang, Malaysia",
+  perda: "Bandar Perda, Bukit Mertajam, Penang, Malaysia",
+  jitra: "Jitra, Kedah, Malaysia",
+  "nibong tebal": "Nibong Tebal, Penang, Malaysia",
+  "n tebal": "Nibong Tebal, Penang, Malaysia",
+  "n t": "Nibong Tebal, Penang, Malaysia",
+  "guar jering": "Kampung Guar Jering, Penanti, Penang, Malaysia",
+  sjaya: "Seberang Jaya, Penang, Malaysia",
+  sebejaya: "Seberang Jaya, Penang, Malaysia",
+  "seberang jaya": "Seberang Jaya, Penang, Malaysia",
+  seberang: "Seberang Jaya, Penang, Malaysia",
+  tat: "Teluk Air Tawar, Butterworth, Penang, Malaysia",
+  "b pulau": "Balik Pulau, Penang, Malaysia",
+  "balik pulau": "Balik Pulau, Penang, Malaysia",
+  juru: "Juru, Penang, Malaysia",
+  mergong: "Mergong, Alor Setar, Kedah, Malaysia",
+  "p rawa": "Permatang Rawa, Penang, Malaysia",
+  "fu hotel": "FU Hotel, Bukit Mertajam, Penang, Malaysia",
+  "sg kob": "Sungai Kob, Kulim, Kedah, Malaysia",
+  "raia in png": "Raia Inn, Bayan Lepas, Penang, Malaysia",
+  "teluk kumbar": "Teluk Kumbar, Penang, Malaysia",
+  midtown: "Midtown, Penang, Malaysia",
+  "grand mulia": "The Grand Mulia, Bukit Berangan, Penang, Malaysia",
+  ixora: "Ixora Hotel, Penang, Malaysia",
+  komtar: "KOMTAR, George Town, Penang, Malaysia",
+  "k sireh": "Kebun Sireh, Bukit Mertajam, Penang, Malaysia",
+  tokkun: "Cherok Tokun, Bukit Mertajam, Penang, Malaysia",
+  "bizmilla sj": "Bizmilla, Seberang Jaya, Penang, Malaysia",
+  perlis: "Perlis, Malaysia",
+  taiping: "Taiping, Perak, Malaysia",
+  bedong: "Bedong, Kedah, Malaysia",
+  "holiday inn": "Holiday Inn, Penang, Malaysia",
+};
+
+function normalizeLoose(value) {
+  return value
+    .replace(/[\u200B-\u200D\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, "")
+    .replace(/[\u00A0\u202F\u2000-\u200A]/g, " ")
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-")
+    .replace(/[💕❤♥♡]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function placeKey(value) {
+  return value
+    .toLowerCase()
+    .replace(/[()]/g, " ")
+    .replace(/\./g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function titleCaseName(value) {
+  return value
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function canonicalEvent(token) {
+  const compact = token.toLowerCase().replace(/[\s-]+/g, "");
+  if (compact === "n/s" || compact === "ns" || (compact.includes("nikah") && compact.includes("sanding"))) {
+    return "Nikah & Sanding";
+  }
+  if (compact === "n") return "Nikah";
+  if (compact === "t/u" || compact === "tu" || compact.includes("touch")) return "Touch up";
+  if (compact === "tng" || compact === "tunang") return "Tunang";
+  if (compact === "sanding") return "Sanding";
+  if (compact === "nikah") return "Nikah";
+  if (compact === "tandang") return "Tandang";
+  if (compact === "dinner") return "Dinner";
+  if (compact === "shoot") return "Shoot";
+  return null;
+}
+
+function splitNameAndEvent(text) {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed) return null;
+  const eventWord = "touch\\s*-?\\s*up|t\\s*/\\s*u|nikah\\s*[/&]\\s*sanding|n\\s*/\\s*s|ns|sanding|nikah|tandang|tunang|tng|dinner|shoot|n";
+  const prefix = trimmed.match(new RegExp(`^(${eventWord})\\s+(.+)$`, "i"));
+  if (prefix) return { name: titleCaseName(prefix[2]), eventName: canonicalEvent(prefix[1]) };
+  const suffix = trimmed.match(new RegExp(`^(.*?)\\s+(${eventWord})$`, "i"));
+  if (suffix?.[1].trim()) return { name: titleCaseName(suffix[1]), eventName: canonicalEvent(suffix[2]) };
+  const glued = trimmed.match(/^(.*?)(nikahsanding|touchup|sanding|nikah|tandang|tunang|dinner|shoot)$/i);
+  if (glued?.[1].trim() && glued[1].trim().length >= 2) {
+    return { name: titleCaseName(glued[1]), eventName: canonicalEvent(glued[2]) };
+  }
+  return { name: titleCaseName(trimmed), eventName: null };
+}
+
+function takePhone(text) {
+  const match = text.match(/(?:\+\s*60|60|0)?[\s-]*1[\s-]*[0-9](?:[\s-]*[0-9]){7,9}/);
+  if (!match) return { phone: null, rest: text };
+  let national = match[0].replace(/\D/g, "");
+  if (national.startsWith("60")) national = national.slice(2);
+  national = national.replace(/^0+/, "");
+  if (national.length < 8 || national.length > 11 || !national.startsWith("1")) {
+    return { phone: null, rest: text };
+  }
+  const rest = `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`
+    .replace(/\s+/g, " ")
+    .trim();
+  return { phone: { countryCode: "+60", mobile: national }, rest };
+}
+
+function takePrice(text) {
+  const match = text.match(/\bRM\s*(\d{1,6})\b/i);
+  if (!match) return { price: null, rest: text };
+  const rest = `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`
+    .replace(/\s+/g, " ")
+    .trim();
+  return { price: Number(match[1]), rest };
+}
+
+function cleanNote(text) {
+  return text.replace(/^[-–—\s]+|[-–—\s]+$/g, "").replace(/\s+/g, " ").trim();
+}
+
+function classifyPlace(raw) {
+  const cleaned = cleanNote(raw);
+  const key = placeKey(cleaned);
+  if (!key || key === "tbc") {
+    return {
+      place: "",
+      walkIn: false,
+      placeQuery: null,
+      placeOptional: true,
+      warning: key === "tbc" ? "Place is still TBC." : "No place in the note.",
+    };
+  }
+  if (key === "walkin" || key === "walk in") {
+    return { place: "", walkIn: true, placeQuery: null, placeOptional: false, warning: null };
+  }
+  const known = PLACE_QUERIES[key];
+  return {
+    place: cleaned,
+    walkIn: false,
+    placeQuery: known ?? `${cleaned}, Malaysia`,
+    placeOptional: false,
+    warning: known ? null : `Place "${cleaned}" is not a known short name; searched as written.`,
+  };
+}
+
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function isNoiseLine(line) {
+  if (/^makeup\s+[a-z]/i.test(line)) return false;
+  if (/[▶➡]/u.test(line)) return false;
+  if (/\b(cuti|new year|chengdu)\b/i.test(line)) return true;
+  if (/^\d{1,2}\s*[-–—]\s*\d{1,2}\b/.test(line)) return true;
+  if (/\d{1,2}\/\d{1,2}\s*[-–—]\s*\d{1,2}\/\d{1,2}/.test(line)) return true;
+  return false;
+}
+
+function isPhoneLine(line) {
+  if (/^\d{1,2}\//.test(line) || /[▶➡]/u.test(line)) return false;
+  const { phone, rest } = takePhone(line);
+  if (!phone) return false;
+  const leftover = cleanNote(takePrice(rest).rest);
+  return leftover.length < 40;
+}
+
+/**
+ * Notes that use ▶️ / ➡️, with the phone on the same line or the next one.
+ * Month headers set the year. Dates before the first header use `openingYear`.
+ */
+export function parseArrowNotes(text, { openingYear }) {
+  const rows = [];
+  const errors = [];
+  const skipped = [];
+  let year = openingYear;
+  let sectionMonth = null;
+  let lastSectionMonth = null;
+  let pending = null;
+
+  const lines = text.split(/\r?\n/);
+  for (const [index, source] of lines.entries()) {
+    const lineNo = index + 1;
+    const line = normalizeLoose(source);
+    if (!line || line.startsWith("#")) continue;
+
+    const header = line.match(/^makeup\s+([a-z]+)(?:\s+(\d{4}))?\s*$/i);
+    if (header) {
+      const month = MONTH_INDEX[header[1].toLowerCase()];
+      if (!month) {
+        skipped.push(`Line ${lineNo}: left out (${line})`);
+      } else {
+        if (header[2]) year = Number(header[2]);
+        else if (lastSectionMonth && month < lastSectionMonth) year += 1;
+        sectionMonth = month;
+        lastSectionMonth = month;
+        skipped.push(`Line ${lineNo}: ${header[1]} ${year}`);
+      }
+      pending = null;
+      continue;
+    }
+
+    if (pending && isPhoneLine(line)) {
+      if (!pending.mobile) {
+        const found = takePhone(line);
+        const priced = takePrice(found.rest);
+        pending.mobile = found.phone.mobile;
+        pending.countryCode = found.phone.countryCode;
+        if (priced.price != null) pending.priceNote = priced.price;
+        const extra = cleanNote(priced.rest);
+        if (extra) pending.extraNote = pending.extraNote ? `${pending.extraNote}; ${extra}` : extra;
+        pending.raw = `${pending.raw} | ${line}`;
+      }
+      continue;
+    }
+
+    if (isNoiseLine(line)) {
+      skipped.push(`Line ${lineNo}: left out (${line})`);
+      pending = null;
+      continue;
+    }
+
+    const dateMatch = line.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*[-–—]\s*(.*)$/);
+    if (!dateMatch || !/[▶➡]/u.test(line)) {
+      skipped.push(`Line ${lineNo}: left out (${line})`);
+      pending = null;
+      continue;
+    }
+
+    let day = Number(dateMatch[1]);
+    let month = Number(dateMatch[2]);
+    const warnings = [];
+    let rowYear = year;
+    if (dateMatch[3]) {
+      rowYear = dateMatch[3].length === 2 ? 2000 + Number(dateMatch[3]) : Number(dateMatch[3]);
+    }
+    if (sectionMonth && month !== sectionMonth && day <= daysInMonth(rowYear, sectionMonth)) {
+      warnings.push(
+        `The note says ${day}/${month}; this section is month ${sectionMonth}, so the date is ${day}/${sectionMonth}/${rowYear}.`
+      );
+      month = sectionMonth;
+    }
+    const candidate = new Date(Date.UTC(rowYear, month - 1, day));
+    if (
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      candidate.getUTCMonth() !== month - 1 ||
+      candidate.getUTCDate() !== day
+    ) {
+      errors.push(`Line ${lineNo}: "${day}/${month}/${rowYear}" is not a real date`);
+      pending = null;
+      continue;
+    }
+
+    let body = dateMatch[4].trim();
+    let start = null;
+    const timeMatch = body.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b\s*/i);
+    if (timeMatch) {
+      const hour = Number(timeMatch[1]);
+      const minute = Number(timeMatch[2] ?? "0");
+      const meridiem = timeMatch[3]?.toLowerCase() ?? null;
+      if (hour < 1 || hour > 12 || minute > 59) {
+        errors.push(`Line ${lineNo}: could not read the time in "${line}"`);
+        pending = null;
+        continue;
+      }
+      let hours;
+      if (meridiem === "pm") hours = (hour % 12) + 12;
+      else if (meridiem === "am") hours = hour % 12;
+      else {
+        hours = hour === 12 ? 12 : hour;
+        warnings.push(`No am/pm on ${timeMatch[0].trim()}; read as ${minutesToHhmm(hours * 60 + minute)}.`);
+      }
+      start = minutesToHhmm(hours * 60 + minute);
+      body = body.slice(timeMatch[0].length).trim();
+    } else if (/^tbc\b/i.test(body)) {
+      warnings.push("Time is still TBC.");
+    } else {
+      warnings.push("No time in the note.");
+    }
+
+    const nameMark = "\u0001";
+    const placeMark = "\u0002";
+    const marked = body
+      .replace(/\u25B6\uFE0F?/g, nameMark)
+      .replace(/\u27A1\uFE0F?/g, placeMark);
+    const nameAt = marked.indexOf(nameMark);
+    const placeAt = marked.indexOf(placeMark);
+    let nameText = "";
+    let placeText = "";
+    if (nameAt !== -1 && placeAt !== -1 && placeAt < nameAt) {
+      nameText = marked.slice(placeAt + 1, nameAt);
+      placeText = marked.slice(nameAt + 1);
+    } else {
+      nameText = nameAt === -1 ? "" : marked.slice(nameAt + 1, placeAt === -1 ? undefined : placeAt);
+      placeText = placeAt === -1 ? "" : marked.slice(placeAt + 1);
+    }
+
+    const who = splitNameAndEvent(nameText);
+    if (!who?.name) {
+      skipped.push(`Line ${lineNo}: no client name (${line})`);
+      pending = null;
+      continue;
+    }
+
+    const foundPhone = takePhone(placeText);
+    const foundPrice = takePrice(foundPhone.rest);
+    const located = classifyPlace(foundPrice.rest);
+    if (located.warning) warnings.push(located.warning);
+    const extra = located.place ? "" : cleanNote(foundPrice.rest.replace(/\btbc\b/i, ""));
+
+    const row = {
+      raw: line,
+      name: who.name,
+      eventName: who.eventName,
+      place: located.place,
+      placeQuery: located.placeQuery,
+      placeOptional: located.placeOptional,
+      walkIn: located.walkIn,
+      pax: 1,
+      year: rowYear,
+      month,
+      day,
+      dateKey: dateKeyOf(rowYear, month, day),
+      start,
+      end: null,
+      mobile: foundPhone.phone?.mobile ?? null,
+      countryCode: foundPhone.phone?.countryCode ?? null,
+      priceNote: foundPrice.price,
+      extraNote: extra || null,
+      warnings,
+    };
+    rows.push(row);
+    pending = row;
+  }
+
+  for (const row of rows) {
+    if (row.place || row.walkIn) continue;
+    const donor = rows.find(
+      (other) =>
+        other !== row &&
+        other.dateKey === row.dateKey &&
+        other.name.toLowerCase() === row.name.toLowerCase() &&
+        (other.place || other.walkIn)
+    );
+    if (!donor) continue;
+    row.place = donor.place;
+    row.placeQuery = donor.placeQuery;
+    row.walkIn = donor.walkIn;
+    row.placeOptional = false;
+    row.warnings = row.warnings.filter((warning) => !warning.startsWith("No place") && !warning.startsWith("Place is still"));
+    row.warnings.push(`Place taken from ${donor.name}'s other session that day (${donor.place || "walk-in"}).`);
+  }
+
+  return { rows, errors, skipped };
+}
+
+/** Shorten each session so it ends when the next one on that day starts. */
+export function assignTimes(rows, durationMinutes, fallbackStart) {
+  const errors = [];
+  const byDate = new Map();
+  for (const row of rows) {
+    const list = byDate.get(row.dateKey) ?? [];
+    list.push(row);
+    byDate.set(row.dateKey, list);
+  }
+
+  function overlaps(start, end, taken) {
+    return taken.some((slot) => rangesOverlap(start, end, slot.start, slot.end));
+  }
+
+  for (const list of byDate.values()) {
+    const taken = [];
+    for (const row of list) {
+      if (!row.start) continue;
+      taken.push({
+        start: hhmmToMinutes(row.start),
+        end: Math.min(hhmmToMinutes(row.start) + durationMinutes, 24 * 60),
+      });
+    }
+
+    for (const row of list) {
+      if (row.start) continue;
+      const preferred = hhmmToMinutes(fallbackStart);
+      let placed = null;
+      for (const start of [preferred, ...Array.from({ length: 40 }, (_, index) => 4 * 60 + index * 30)]) {
+        const end = Math.min(start + durationMinutes, 24 * 60 - 1);
+        if (end <= start || overlaps(start, end, taken)) continue;
+        placed = { start, end };
+        break;
+      }
+      if (!placed) {
+        errors.push(`${row.dateKey} ${row.name}: no time, and the day has no free gap`);
+        row.drop = true;
+        continue;
+      }
+      row.start = minutesToHhmm(placed.start);
+      row.warnings.push(`Placed at ${row.start}.`);
+      taken.push(placed);
+    }
+
+    const ordered = list
+      .filter((row) => row.start && !row.drop)
+      .sort((left, right) => hhmmToMinutes(left.start) - hhmmToMinutes(right.start));
+    for (let index = 0; index < ordered.length; index += 1) {
+      const row = ordered[index];
+      const start = hhmmToMinutes(row.start);
+      let end = start + durationMinutes;
+      const next = ordered[index + 1];
+      if (next && hhmmToMinutes(next.start) <= start) {
+        errors.push(`${row.dateKey} ${row.start} ${row.name} starts at the same time as ${next.name}`);
+        row.drop = true;
+        continue;
+      }
+      if (next && end > hhmmToMinutes(next.start)) {
+        end = hhmmToMinutes(next.start);
+        row.warnings.push(`End time shortened to ${minutesToHhmm(end)} so it doesn't overlap the next booking.`);
+      }
+      if (end >= 24 * 60) {
+        end = 24 * 60 - 1;
+        row.warnings.push("End time stops at 23:59.");
+      }
+      if (end <= start) {
+        errors.push(`${row.dateKey} ${row.start} ${row.name}: the session would have no length`);
+        row.drop = true;
+        continue;
+      }
+      row.end = minutesToHhmm(end);
+    }
+  }
+  return errors;
+}
+
 function assertParseSamples() {
   const now = new Date("2026-12-03T15:00:00.000Z");
   const options = { now, durationMinutes: 120, fallbackStart: "04:00" };
@@ -313,6 +848,78 @@ function assertParseSamples() {
   if (!anis.warnings.length) throw new Error("Expected a warning for 3:30on");
   const lokanusa = parseScheduleLine(samples[6][0], options);
   if (!lokanusa.warnings.length) throw new Error("Expected a warning for a missing time");
+  assertArrowSamples();
+}
+
+function assertArrowSamples() {
+  const notes = [
+    "6/12 - 6AM ▶️ Husna Nikah ➡️ P.Sena kedah",
+    "+60 13-785 2609 touchup kits",
+    "9/12 - 12:30PM ▶️ Diana Dinner ➡️ Walkin",
+    "6/12 - 11:30PM ▶️ ZAHIRA Tng ➡️ Tok Elong",
+    "MAKEUP JANUARY 2027",
+    "23/1 - 10:45 ▶️ ATIKAH Sanding ➡️ Penaga",
+    "25/1 - 1:30PM ▶️ MIESHA N ➡️ T.Gelugor",
+    "18/1 - 6AM ▶️ SOFIYA NS ➡️ SP",
+    "MAKEUP MAY",
+    "2/5 - 8:30AM ➡️ AINA Tandang ▶️ Kulim",
+    "MAKEUP AUGUST",
+    "27/8 - 4:30PM▶️MASHITAHSanding➡️BayanBar",
+    "21/8 - 6:30AM ▶️ NADIA Nikah ➡️ Taiping",
+    "21/8 - 11AM ▶️ Touchup Nadia",
+    "MAKEUP DECEMBER",
+    "12/2 - 6AM ▶️ BALQIS Tandang ➡️ K.Batas",
+    "16/12 - 1:30PM ▶️ SYASYA Nikah ➡️ TBC",
+    "+60 17-559 3266 - RM500",
+    "8-14/3 CUTI RAYA",
+    "21/3 - 9AM ▶️",
+  ].join("\n");
+  const { rows, errors } = parseArrowNotes(notes, { openingYear: 2026 });
+  if (errors.length) throw new Error(errors.join("; "));
+  const husna = rows.find((row) => row.name === "Husna");
+  if (!husna || husna.dateKey !== "2026-12-06" || husna.eventName !== "Nikah" || husna.mobile !== "137852609") {
+    throw new Error("Husna note did not keep the date, event, and phone");
+  }
+  if (!husna.placeQuery.includes("Pokok Sena") || husna.extraNote !== "touchup kits") {
+    throw new Error("Husna place or extra note was lost");
+  }
+  const diana = rows.find((row) => row.name === "Diana");
+  if (!diana?.walkIn) throw new Error("Walk-in was not detected");
+  const atikah = rows.find((row) => row.name === "Atikah");
+  if (atikah?.start !== "10:45" || atikah.dateKey !== "2027-01-23") {
+    throw new Error("Missing am/pm or the January 2027 header was misread");
+  }
+  const miesha = rows.find((row) => row.name === "Miesha");
+  if (miesha?.eventName !== "Nikah") throw new Error("A trailing N was not read as Nikah");
+  const sofiya = rows.find((row) => row.name === "Sofiya");
+  if (sofiya?.eventName !== "Nikah & Sanding") throw new Error("NS was not read as Nikah & Sanding");
+  const aina = rows.find((row) => row.name === "Aina");
+  if (aina?.dateKey !== "2027-05-02" || aina.place !== "Kulim" || aina.eventName !== "Tandang") {
+    throw new Error("Swapped arrows or the May section were misread");
+  }
+  const mashitah = rows.find((row) => row.name === "Mashitah");
+  if (mashitah?.eventName !== "Sanding" || mashitah.dateKey !== "2027-08-27") {
+    throw new Error("Glued event name was misread");
+  }
+  const nadiaTouch = rows.find((row) => row.name === "Nadia" && row.eventName === "Touch up");
+  if (nadiaTouch?.place !== "Taiping") throw new Error("Touch-up did not inherit the venue");
+  const balqis = rows.find((row) => row.name === "Balqis");
+  if (balqis?.dateKey !== "2027-12-12") throw new Error("12/2 in December was not read as 12/12");
+  const syasya = rows.find((row) => row.name === "Syasya");
+  if (!syasya?.placeOptional || syasya.priceNote !== 500 || syasya.mobile !== "175593266") {
+    throw new Error("TBC place, phone, or RM500 was misread");
+  }
+  if (rows.some((row) => row.name === "Cuti" || !row.name)) throw new Error("A note that is not a booking was imported");
+
+  const timed = [
+    { dateKey: "2026-12-12", name: "A", start: "09:30", warnings: [] },
+    { dateKey: "2026-12-12", name: "B", start: "11:00", warnings: [] },
+    { dateKey: "2026-12-06", name: "C", start: "23:30", warnings: [] },
+  ];
+  const timingErrors = assignTimes(timed, 120, "06:00");
+  if (timingErrors.length || timed[0].end !== "11:00" || timed[1].end !== "13:00" || timed[2].end !== "23:59") {
+    throw new Error(`End times were not fitted: ${timed.map((row) => row.end).join(", ")}`);
+  }
 }
 
 function readNotes() {
@@ -425,8 +1032,15 @@ function eventBody(booking, bookingId, appUrl) {
   const dateKey = dateKeyFromDate(session.date);
   const location = session.location ? formatPlace(session.location) : "";
   const dashboardUrl = appUrl ? `${appUrl.replace(/\/$/, "")}/dashboard/bookings/${bookingId}` : null;
+  const phone = booking.contact.mobile
+    ? `${booking.contact.country_code ?? ""} ${booking.contact.mobile}`.trim()
+    : null;
+  const email =
+    booking.contact.email && booking.contact.email !== CONTACT_EMAIL ? booking.contact.email : null;
   const description = [
     `Client: ${booking.contact.name}`,
+    phone ? `Phone: ${phone}` : null,
+    email ? `Email: ${email}` : null,
     `Package: ${booking.packageNames}`,
     booking.pax > 1 ? `${booking.pax} pax` : null,
     "Total: RM0",
@@ -455,17 +1069,33 @@ async function upsertCalendarEvent(accessToken, body) {
     Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json",
   };
-  const updated = await fetch(path, { method: "PUT", headers, body: JSON.stringify(body) });
-  if (updated.status !== 404) {
-    if (!updated.ok) throw new Error(`Calendar update failed (${updated.status}): ${(await updated.text()).slice(0, 180)}`);
+  const payload = JSON.stringify(body);
+  let lastError = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const updated = await fetch(path, { method: "PUT", headers, body: payload });
+    if (updated.status === 429 || updated.status >= 500) {
+      lastError = new Error(`Calendar update failed (${updated.status})`);
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      continue;
+    }
+    if (updated.status !== 404) {
+      if (!updated.ok) throw new Error(`Calendar update failed (${updated.status}): ${(await updated.text()).slice(0, 180)}`);
+      return;
+    }
+    const created = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+      method: "POST",
+      headers,
+      body: payload,
+    });
+    if (created.status === 429 || created.status >= 500) {
+      lastError = new Error(`Calendar insert failed (${created.status})`);
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      continue;
+    }
+    if (!created.ok) throw new Error(`Calendar insert failed (${created.status}): ${(await created.text()).slice(0, 180)}`);
     return;
   }
-  const created = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-  if (!created.ok) throw new Error(`Calendar insert failed (${created.status}): ${(await created.text()).slice(0, 180)}`);
+  throw lastError ?? new Error("Calendar insert failed");
 }
 
 function mapsKey() {
@@ -494,7 +1124,7 @@ async function searchPlace(query, bias) {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": mapsKey(),
       "X-Goog-FieldMask":
-        "places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents",
+        "places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.types",
     },
     body: JSON.stringify(body),
   });
@@ -502,20 +1132,53 @@ async function searchPlace(query, bias) {
     throw new Error(`Places search failed (${response.status}): ${(await response.text()).slice(0, 180)}`);
   }
   const data = await response.json();
-  const place = data.places?.[0];
-  if (!place?.id || !place.formattedAddress || !place.location) return null;
-  return {
-    placeId: place.id.replace(/^places\//, ""),
-    formattedAddress: place.formattedAddress,
-    displayName: place.displayName?.text || undefined,
-    location: { lat: place.location.latitude, lng: place.location.longitude },
-    addressComponents: (place.addressComponents ?? []).map((component) => ({
-      longText: component.longText ?? "",
-      shortText: component.shortText ?? "",
-      types: component.types ?? [],
-      ...(component.languageCode ? { languageCode: component.languageCode } : {}),
-    })),
-  };
+  const places = (data.places ?? [])
+    .filter((place) => place.id && place.formattedAddress && place.location)
+    .map((place) => ({
+      placeId: place.id.replace(/^places\//, ""),
+      formattedAddress: place.formattedAddress,
+      displayName: place.displayName?.text || undefined,
+      location: { lat: place.location.latitude, lng: place.location.longitude },
+      addressComponents: (place.addressComponents ?? []).map((component) => ({
+        longText: component.longText ?? "",
+        shortText: component.shortText ?? "",
+        types: component.types ?? [],
+        ...(component.languageCode ? { languageCode: component.languageCode } : {}),
+      })),
+      types: place.types ?? [],
+    }));
+  const area = new Set([
+    "locality",
+    "postal_town",
+    "sublocality",
+    "sublocality_level_1",
+    "neighborhood",
+    "administrative_area_level_1",
+    "administrative_area_level_2",
+    "colloquial_area",
+    "route",
+  ]);
+  const top = places[0];
+  if (!top) return null;
+  // A house or a shop is the wrong pin for a town name. Keep hotels and halls.
+  if (["premise", "street_address", "subpremise", "restaurant", "food"].includes(top.types[0])) {
+    const areaHit = places.find((place) => place.types.some((type) => area.has(type)));
+    if (areaHit) return areaHit;
+  }
+  return top;
+}
+
+function storedAddress(address) {
+  if (!address) return null;
+  const { types: _types, ...location } = address;
+  return location;
+}
+
+function looksLikeMalaysia(location) {
+  if (regionFromAddress(location)) return true;
+  return /malaysia|pulau pinang|penang|kedah|perak|perlis|kelantan|terengganu|pahang|selangor|johor|melaka|malacca|negeri sembilan|sabah|sarawak|labuan|kuala lumpur|putrajaya/i.test(
+    location.formattedAddress
+  );
 }
 
 function formatPlace(address) {
@@ -528,10 +1191,15 @@ function formatPlace(address) {
 
 function buildRemarks(row) {
   const hours = row.end ? (hhmmToMinutes(row.end) - hhmmToMinutes(row.start)) / 60 : null;
+  const hourLabel =
+    hours == null ? null : Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 10) / 10);
   const parts = [
     `${NOTE_PREFIX} ${row.raw}.`,
-    hours ? `End time is ${hours} hour${hours === 1 ? "" : "s"} after the start.` : null,
-    "Price is RM0 because the note had no event, price, or phone.",
+    row.mobile ? `Phone ${row.countryCode} ${row.mobile}.` : null,
+    row.priceNote != null ? `The note says RM${row.priceNote}.` : null,
+    row.extraNote ? `Note: ${row.extraNote}.` : null,
+    hourLabel ? `End time is ${hourLabel} hour${hourLabel === "1" ? "" : "s"} after the start.` : null,
+    "Price is RM0 so it can be filled in later.",
     ...row.warnings,
   ].filter(Boolean);
   return parts.join(" ");
@@ -542,17 +1210,22 @@ function buildDocument({ row, user, eventName, location, region, now }) {
   const status = past ? "completed" : "confirmed";
   const sessionDate = new Date(Date.UTC(row.year, row.month - 1, row.day, 12));
   const stamp = past ? sessionDate : now;
-  const description = row.walkIn ? "Walk-in" : row.place || undefined;
+  const description = row.walkIn ? "Walk-in" : row.place || (row.placeOptional ? "Place to be confirmed" : undefined);
+  const title = row.eventName || eventName;
   return {
     freelancerUsername: user.username,
     freelancerUserId: String(user._id),
-    contact: { name: row.name, email: CONTACT_EMAIL },
+    contact: {
+      name: row.name,
+      email: CONTACT_EMAIL,
+      ...(row.mobile ? { mobile: row.mobile, country_code: row.countryCode } : {}),
+    },
     pax: row.pax,
     party: [{ name: row.name }],
     packageIds: [],
-    packageNames: eventName,
+    packageNames: title,
     customEvent: {
-      name: eventName,
+      name: title,
       ...(description ? { description } : {}),
       price: 0,
       deposit: 0,
@@ -563,7 +1236,7 @@ function buildDocument({ row, user, eventName, location, region, now }) {
     sessions: [
       {
         status: past ? "completed" : "scheduled",
-        name: eventName,
+        name: title,
         packageId: "others",
         order: 0,
         date: sessionDate,
@@ -575,12 +1248,12 @@ function buildDocument({ row, user, eventName, location, region, now }) {
       },
     ],
     invoice: {
-      lineItems: [{ label: eventName, amountRm: 0 }],
+      lineItems: [{ label: title, amountRm: 0 }],
       totalRm: 0,
       depositRm: 0,
       balanceRm: 0,
       breakdown: {
-        sessions: [{ label: eventName, amountRm: 0 }],
+        sessions: [{ label: title, amountRm: 0 }],
         addOns: [],
         travelFeeRm: 0,
       },
@@ -632,7 +1305,37 @@ function alreadyImported(booking, row) {
   });
 }
 
+function openingYear(now) {
+  const flagged = option("--year");
+  if (!flagged) return Number(todayKey(now).slice(0, 4));
+  const year = Number(flagged);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error("--year must be a four-digit year");
+  return year;
+}
+
+function previewArrowNotes() {
+  const notes = readNotes();
+  const now = new Date();
+  const parsed = parseArrowNotes(notes, { openingYear: openingYear(now) });
+  const timingErrors = assignTimes(parsed.rows, 120, "06:00");
+  for (const line of parsed.skipped) console.log(`note  ${line}`);
+  for (const row of parsed.rows) {
+    if (row.drop) continue;
+    console.log(
+      `plan  ${row.dateKey}  ${row.start}–${row.end}  ${row.name}  ${row.eventName ?? "(default event)"}  ${row.walkIn ? "walk-in" : row.placeQuery || "no place"}  ${row.mobile ? `+60 ${row.mobile}` : "no phone"}`
+    );
+    for (const warning of row.warnings) console.log(`      ${warning}`);
+  }
+  for (const error of [...parsed.errors, ...timingErrors]) console.log(`error ${error}`);
+  console.log(`${parsed.rows.filter((row) => !row.drop).length} bookings, ${parsed.errors.length + timingErrors.length} errors.`);
+}
+
 async function main() {
+  if (args.includes("--parse-only")) {
+    previewArrowNotes();
+    return;
+  }
+
   const email = option("--email");
   if (!email) throw new Error("--email is required");
   const notes = readNotes();
@@ -655,7 +1358,14 @@ async function main() {
     const settings = await db.collection("settings").findOne({ user_id: userId });
     const durationMinutes = slotLengthMinutes(settings?.time_slots);
     const fallbackStart = earliestSlotStart(settings?.time_slots);
-    const { rows, errors } = parseSchedule(notes, { now, durationMinutes, fallbackStart });
+    const arrowNotes = notes.includes("▶") || notes.includes("➡");
+    const parsed = arrowNotes
+      ? parseArrowNotes(notes, { openingYear: openingYear(now) })
+      : parseSchedule(notes, { now, durationMinutes, fallbackStart });
+    const rows = parsed.rows;
+    const errors = parsed.errors;
+    const noted = parsed.skipped ?? [];
+    if (arrowNotes) errors.push(...assignTimes(rows, durationMinutes, fallbackStart));
     if (rows.length === 0 && errors.length === 0) throw new Error("The notes did not contain a booking.");
 
     const eventName = option("--event") ?? EVENT_BY_ROLE[user.role] ?? "Makeup";
@@ -672,12 +1382,15 @@ async function main() {
     const placeCache = new Map();
     const ready = [];
     const skipped = [];
+    const repair = [];
 
     for (const row of rows) {
+      if (row.drop) continue;
       const blocks = [];
       if (!row.start) blocks.push("no time");
       if (!row.walkIn && !row.place) blocks.push("no place");
-      if ((!row.start && !allowMissingTime) || (!row.walkIn && !row.place && !allowMissingPlace)) {
+      const missingPlaceBlocked = !row.walkIn && !row.place && !allowMissingPlace && !row.placeOptional;
+      if ((!row.start && !allowMissingTime) || missingPlaceBlocked) {
         errors.push(
           `${row.dateKey} ${row.name}: ${blocks.join(" and ")}. Pass --allow-missing-time or --allow-missing-place to import it anyway.`
         );
@@ -696,6 +1409,7 @@ async function main() {
       const duplicate = bookings.find((booking) => alreadyImported(booking, row));
       if (duplicate) {
         skipped.push(`${row.dateKey} ${row.start} ${row.name} already imported (${duplicate._id})`);
+        repair.push(duplicate);
         continue;
       }
 
@@ -724,13 +1438,18 @@ async function main() {
           ...(home.addressComponents ? { addressComponents: home.addressComponents } : {}),
         };
       } else if (row.place) {
-        const query = [row.place, city && !row.place.toLowerCase().includes(city.toLowerCase()) ? city : null, "Malaysia"]
-          .filter(Boolean)
-          .join(", ");
+        const query = row.placeQuery
+          ?? [row.place, city && !row.place.toLowerCase().includes(city.toLowerCase()) ? city : null, "Malaysia"]
+            .filter(Boolean)
+            .join(", ");
         if (!placeCache.has(query)) placeCache.set(query, await searchPlace(query, bias));
-        location = placeCache.get(query);
+        location = storedAddress(placeCache.get(query));
         if (!location) {
-          errors.push(`No Google place for "${row.place}"`);
+          errors.push(`No Google place for "${row.place}" (${query})`);
+          continue;
+        }
+        if (!looksLikeMalaysia(location)) {
+          errors.push(`"${row.place}" resolved outside Malaysia: ${formatPlace(location)}`);
           continue;
         }
         region = regionFromAddress(location);
@@ -756,24 +1475,31 @@ async function main() {
       });
     }
 
+    const connection = await db.collection("google_calendar_connections").findOne({ user_id: userId });
+    const calendarReady = Boolean(connection?.scopes?.includes(CALENDAR_SCOPE));
+
     console.log(`${user.username} <${user.email}> · ${dbName} · ${apply ? "writing" : "dry run"}`);
-    console.log(`Event "${eventName}", sessions last ${durationMinutes / 60}h, price RM0.`);
+    console.log(
+      `Fallback event "${eventName}", sessions last ${durationMinutes / 60}h, price RM0. ${calendarReady ? "Google Calendar will be updated." : "No Google Calendar write access."}`
+    );
+    for (const line of noted) console.log(`note  ${line}`);
     for (const line of skipped) console.log(`skip  ${line}`);
     for (const item of ready) {
       const { row } = item;
       console.log(
-        `${apply ? "add " : "plan"}  ${row.dateKey}  ${row.start}–${row.end}  ${row.name}  ${row.pax} pax  ${item.document.status}  ${item.placeLabel}`
+        `${apply ? "add " : "plan"}  ${row.dateKey}  ${row.start}–${row.end}  ${row.name}  ${item.document.packageNames}  ${row.mobile ? `+60 ${row.mobile}` : "no phone"}${row.priceNote != null ? `  RM${row.priceNote} in the note` : ""}  ${item.document.status}  ${item.placeLabel}`
       );
       for (const warning of row.warnings) console.log(`      ${warning}`);
     }
     for (const error of errors) console.log(`error ${error}`);
+    console.log(`${ready.length} to import, ${skipped.length} already imported, ${errors.length} errors.`);
 
     if (errors.length) {
       console.log("Nothing was written.");
       process.exitCode = 1;
       return;
     }
-    if (!ready.length) {
+    if (!ready.length && !repair.length) {
       console.log("Nothing new to import.");
       return;
     }
@@ -782,12 +1508,16 @@ async function main() {
       return;
     }
 
-    const inserted = await db.collection("bookings").insertMany(ready.map((item) => item.document));
-    const ids = Object.values(inserted.insertedIds).map(String);
-    console.log(`Inserted ${ids.length}: ${ids.join(", ")}`);
+    const calendarJobs = [];
+    if (ready.length) {
+      const inserted = await db.collection("bookings").insertMany(ready.map((item) => item.document));
+      const ids = Object.values(inserted.insertedIds).map(String);
+      console.log(`Inserted ${ids.length}.`);
+      ids.forEach((id, index) => calendarJobs.push({ id, booking: ready[index].document }));
+    }
+    for (const booking of repair) calendarJobs.push({ id: String(booking._id), booking });
 
-    const connection = await db.collection("google_calendar_connections").findOne({ user_id: userId });
-    if (!connection?.scopes?.includes(CALENDAR_SCOPE)) {
+    if (!calendarReady) {
       console.log("No Google Calendar connection with write access. Bookings were still saved.");
       return;
     }
@@ -808,12 +1538,12 @@ async function main() {
         );
       }
       const appUrl = process.env.APP_URL ?? "";
-      for (const [index, id] of ids.entries()) {
-        const booking = ready[index].document;
-        booking._id = new ObjectId(id);
-        await upsertCalendarEvent(token, eventBody(booking, id, appUrl));
+      for (const [index, job] of calendarJobs.entries()) {
+        job.booking._id = new ObjectId(job.id);
+        await upsertCalendarEvent(token, eventBody(job.booking, job.id, appUrl));
+        if ((index + 1) % 25 === 0) console.log(`Calendar synced ${index + 1} of ${calendarJobs.length}.`);
       }
-      console.log(`Calendar synced ${ids.length}.`);
+      console.log(`Calendar synced ${calendarJobs.length}.`);
     } catch (error) {
       console.log(`Bookings are saved. Calendar sync did not finish: ${error.message}`);
       console.log("The Google connection was left in place.");
@@ -824,12 +1554,20 @@ async function main() {
   }
 }
 
-if (selfTest) {
-  assertParseSamples();
-  console.log("parser ok");
-} else {
-  main().catch((error) => {
-    console.error(error.message ?? error);
-    process.exit(1);
-  });
+function invokedDirectly() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  return import.meta.url === pathToFileURL(entry).href;
+}
+
+if (invokedDirectly()) {
+  if (selfTest) {
+    assertParseSamples();
+    console.log("parser ok");
+  } else {
+    main().catch((error) => {
+      console.error(error.message ?? error);
+      process.exit(1);
+    });
+  }
 }
