@@ -143,9 +143,13 @@ export type TravelPricing =
   | { kind: "none" }
   | { kind: "distance" }
   | { kind: "region_fixed"; prices: RegionPrices }
-  | { kind: "region_per_event" };
+  | { kind: "region_per_event" }
+  | { kind: "hybrid" };
 
-/** How travel affects pricing; per-event region pricing only applies when charging by event. */
+/**
+ * How travel affects pricing. Per-event state prices and Hybrid apply when
+ * charging by event. Hybrid with charge-by-style falls back to distance.
+ */
 export function getTravelPricing(
   travel: Pick<
     TravelSetting,
@@ -154,6 +158,9 @@ export function getTravelPricing(
   chargeBy: "package" | "style"
 ): TravelPricing {
   if (!travel?.enabled) return { kind: "none" };
+  if (travel.mode === "hybrid") {
+    return chargeBy === "package" ? { kind: "hybrid" } : { kind: "distance" };
+  }
   if (travel.mode !== "region") return { kind: "distance" };
   if (travel.region_mode === "per_event" && chargeBy === "package") {
     return { kind: "region_per_event" };

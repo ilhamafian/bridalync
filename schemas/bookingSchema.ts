@@ -79,6 +79,8 @@ export const quotationBreakdownSchema = z.object({
       morningCallCount: z.number().int().optional(),
       /** Style extra charges included in `amountRm`; only the stylist's dashboard lists them. */
       styleExtras: z.array(quotationAmountSchema).optional(),
+      /** Hybrid state-price row. The distance fee stays on the home event line. */
+      excludesTravelFee: z.boolean().optional(),
     })
   ),
   addOns: z.array(quotationAmountSchema),

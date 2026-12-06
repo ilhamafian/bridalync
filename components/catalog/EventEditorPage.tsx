@@ -100,6 +100,8 @@ export function EventEditorPage({
   nextOrder,
   chargeBy,
   regionPricesPerEvent,
+  hybridTravel = false,
+  baseRegion = null,
   unservedRegions,
   styleTerms,
   onSaved,
@@ -112,6 +114,9 @@ export function EventEditorPage({
   nextOrder: number;
   chargeBy: "package" | "style";
   regionPricesPerEvent: boolean;
+  /** Home price plus a full price for each state outside the base state. */
+  hybridTravel?: boolean;
+  baseRegion?: RegionId | null;
   /** Hidden from "Price by state"; their stored prices are kept. */
   unservedRegions: RegionId[];
   styleTerms: StyleTerms;
@@ -396,29 +401,60 @@ export function EventEditorPage({
               </p>
             </SettingsSection>
           ) : (
-            <SettingsSection title="Price">
-              <SettingsCard >
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="event-price">Price (RM, optional)</Label>
-                  <Input
-                    id="event-price"
-                    className={inputClassName}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={form.price}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        price: event.target.value,
-                      }))
+            <>
+              <SettingsSection
+                title={hybridTravel ? "Price in your base state" : "Price"}
+              >
+                <SettingsCard >
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="event-price">Price (RM, optional)</Label>
+                    <Input
+                      id="event-price"
+                      className={inputClassName}
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={form.price}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          price: event.target.value,
+                        }))
+                      }
+                      placeholder="1500"
+                    />
+                    <ProcessingFeeHint amountRm={form.price} />
+                    {hybridTravel ? (
+                      <p className="text-xs text-muted-foreground">
+                        Charged once for venues in your base state, plus the
+                        per-km rate.
+                      </p>
+                    ) : null}
+                  </div>
+                </SettingsCard>
+              </SettingsSection>
+              {hybridTravel ? (
+                <SettingsSection title="Price by state">
+                  <RegionPriceList
+                    value={form.regionPrices}
+                    onChange={(regionPrices) =>
+                      setForm((current) => ({ ...current, regionPrices }))
                     }
-                    placeholder="1500"
+                    feeHint="extra"
+                    hiddenRegions={
+                      baseRegion
+                        ? [...unservedRegions, baseRegion]
+                        : unservedRegions
+                    }
                   />
-                  <ProcessingFeeHint amountRm={form.price} />
-                </div>
-              </SettingsCard>
-            </SettingsSection>
+                  <p className="text-xs text-muted-foreground">
+                    The full event price for a venue in that state, travel
+                    included. Your base state uses the price above. Leave a
+                    state blank if you don&apos;t take this event there.
+                  </p>
+                </SettingsSection>
+              ) : null}
+            </>
           )}
 
           <SettingsSection title="Deposit">

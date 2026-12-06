@@ -197,14 +197,29 @@ function describeEventPrice(
   chargeBy: "package" | "style",
   regionPricesPerEvent: boolean,
   hiddenRegions: RegionId[],
-  styleTerms: StyleTerms
+  styleTerms: StyleTerms,
+  hybridTravel = false,
+  baseRegion: RegionId | null = null
 ) {
   if (chargeBy === "style") return `Priced by ${styleTerms.one}`;
+  const home =
+    pkg.price != null ? formatRm(pkg.price) : "No price set";
+  const stateHidden = baseRegion
+    ? [...hiddenRegions, baseRegion]
+    : hiddenRegions;
+  const stateRange = hybridTravel
+    ? getRegionPriceRange(omitRegions(pkg.region_prices, stateHidden))
+    : null;
+  const stateLabel = stateRange
+    ? stateRange.min === stateRange.max
+      ? formatRm(stateRange.min)
+      : `${formatRm(stateRange.min)} – ${formatRm(stateRange.max)}`
+    : null;
   const price = regionPricesPerEvent
     ? describeRegionPriceRange(pkg.region_prices, hiddenRegions)
-    : pkg.price != null
-      ? formatRm(pkg.price)
-      : "No price set";
+    : stateLabel
+      ? `${home} · ${stateLabel}`
+      : home;
   const deposit = formatDeposit(pkg.deposit, pkg.deposit_type);
   return deposit ? `${price} · ${deposit} deposit` : price;
 }
@@ -297,6 +312,8 @@ export function PackagesManager({
   initialShowAddOnPrices,
   chargeBy,
   regionPricesPerEvent = false,
+  hybridTravel = false,
+  baseRegion = null,
   unservedRegions = [],
   styleTerms,
 }: {
@@ -307,6 +324,9 @@ export function PackagesManager({
   chargeBy: "package" | "style";
   /** Travel is charged by state per event: events are priced per state instead of one price. */
   regionPricesPerEvent?: boolean;
+  /** Hybrid: home price plus a full price for each state outside the base state. */
+  hybridTravel?: boolean;
+  baseRegion?: RegionId | null;
   /** States the stylist doesn't serve; hidden from per-event state prices. */
   unservedRegions?: RegionId[];
   styleTerms: StyleTerms;
@@ -659,6 +679,8 @@ export function PackagesManager({
         nextOrder={packages.length}
         chargeBy={chargeBy}
         regionPricesPerEvent={regionPricesPerEvent}
+        hybridTravel={hybridTravel}
+        baseRegion={baseRegion}
         unservedRegions={unservedRegions}
         styleTerms={styleTerms}
         onSaved={handlePackageSaved}
@@ -766,7 +788,9 @@ export function PackagesManager({
                     chargeBy,
                     regionPricesPerEvent,
                     unservedRegions,
-                    styleTerms
+                    styleTerms,
+                    hybridTravel,
+                    baseRegion
                   )}
                   footer={describeEventSessions(pkg)}
                   onEdit={() => openEditor("event", pkg._id)}

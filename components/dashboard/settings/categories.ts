@@ -61,7 +61,7 @@ export const SETTINGS_CATEGORY_META: Record<
   },
   "travel-fee": {
     label: "Travel fee",
-    description: "Charge for travel by distance or by state.",
+    description: "Charge by distance, by state, or a mix of both.",
     icon: IconCar,
   },
   "client-info": {

@@ -527,12 +527,12 @@ export function SettingsManager({
     if (
       chargeBy === "style" &&
       settings.travel.enabled &&
-      settings.travel.mode === "region"
+      (settings.travel.mode === "region" || settings.travel.mode === "hybrid")
     ) {
       setSectionError((current) => ({
         ...current,
         charge_by:
-          "Travel is priced by state, so clients are charged by event. Switch the travel fee to distance before charging by style.",
+          "Travel is priced by state or hybrid, so clients are charged by event. Switch the travel fee to distance before charging by style.",
       }));
       return;
     }
@@ -562,7 +562,7 @@ export function SettingsManager({
     }
     const switchesToEvent =
       result.travel.enabled &&
-      result.travel.mode === "region" &&
+      (result.travel.mode === "region" || result.travel.mode === "hybrid") &&
       settings.charge_by !== "package";
     const saved = await patchSettings("travel", {
       travel: result.travel,
@@ -871,10 +871,13 @@ export function SettingsManager({
           <p className="text-xs text-muted-foreground">
             Changing this resets your default time slots.
           </p>
-          {settings.travel.enabled && settings.travel.mode === "region" ? (
+          {settings.travel.enabled &&
+          (settings.travel.mode === "region" ||
+            settings.travel.mode === "hybrid") ? (
             <p className="text-xs text-muted-foreground">
-              Travel is priced by state, so clients are charged by event. Switch
-              the travel fee to distance to charge by {styleTerms.one}.
+              Travel is priced by state or hybrid, so clients are charged by
+              event. Switch the travel fee to distance to charge by{" "}
+              {styleTerms.one}.
             </p>
           ) : null}
         </SettingsSection>

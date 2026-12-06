@@ -39,6 +39,10 @@ import {
 import { getMorningCallCharge } from "@/utils/booking/morningCall";
 import { resolveSessionRegions } from "@/utils/booking/region.server";
 import {
+  hybridQuotationParts,
+  quoteHybridEvent,
+} from "@/utils/booking/hybridTravel";
+import {
   findUnservedRegion,
   getBookingRegionPrice,
   getRegionEventPrice,
@@ -580,7 +584,8 @@ export async function resolveBookingQuotation(
   const travelPricing = getTravelPricing(settings.travel, chargeBy);
   const pricesByRegion =
     travelPricing.kind === "region_fixed" ||
-    travelPricing.kind === "region_per_event";
+    travelPricing.kind === "region_per_event" ||
+    travelPricing.kind === "hybrid";
   const unservedRegions = options?.enforceServiceArea
     ? getUnservedRegions(settings.travel)
     : [];
@@ -661,14 +666,59 @@ export async function resolveBookingQuotation(
     );
   }
 
+  let extraEventLines: { label: string; price: number }[] = [];
+  /** In-state sessions when hybrid replaces the event price. Null keeps distance on every venue. */
+  let hybridInStateKeys: Set<string> | null = null;
+  const hybridEvent =
+    travelPricing.kind === "hybrid" && !legacy && !!event && !customEvent;
+  if (hybridEvent && event) {
+    if (!settings.travel.base_region) {
+      throw new Error(
+        "Pick a base location in Malaysia so your base state can be detected."
+      );
+    }
+    const quote = quoteHybridEvent({
+      baseRegion: settings.travel.base_region,
+      eventPrice: event.price ?? 0,
+      regionPrices: event.region_prices,
+      eventId,
+      hotDatePriceMap,
+      sessions: sessions.map((session) => ({
+        clientKey: session.client_key,
+        regionId: session.walk_in
+          ? settings.travel.base_region!
+          : (regionsBySessionKey?.[session.client_key] ?? null),
+        date: session.date,
+        walkIn: session.walk_in === true,
+      })),
+    });
+    if (!quote.ok) throw new Error(quote.error);
+    const parts = hybridQuotationParts(event.name, quote);
+    selectedPackages[0].name = parts.primary.name;
+    selectedPackages[0].price = parts.primary.priceRm;
+    selectedPackages[0].deposit = resolveDepositRm(
+      event.deposit,
+      event.deposit_type,
+      parts.depositBaseRm
+    );
+    extraEventLines = parts.extraLines.map((line) => ({
+      label: line.label,
+      price: line.priceRm,
+    }));
+    hybridInStateKeys = new Set(parts.inStateSessionKeys);
+  }
+
   let distanceKmBySessionKey: Record<string, number> = {};
-  if (travelPricing.kind === "distance") {
+  const distanceSessions = hybridInStateKeys
+    ? venueSessions.filter((session) => hybridInStateKeys!.has(session.client_key))
+    : venueSessions;
+  if (travelPricing.kind === "distance" || travelPricing.kind === "hybrid") {
     try {
       distanceKmBySessionKey =
-        venueSessions.length > 0
+        distanceSessions.length > 0
           ? await resolveSessionDistancesKm(
               settings.travel.location.location,
-              venueSessions
+              distanceSessions
             )
           : {};
     } catch (error) {
@@ -690,6 +740,13 @@ export async function resolveBookingQuotation(
     ? applyPaxToPricedItems(selectedSessionStyles, pax)
     : undefined;
   const pricedStyleExtras = applyPaxToPricedItems(selectedStyleExtras, pax);
+  const pricedExtraEventLines = extraEventLines.map((line) => ({
+    label: line.label,
+    price: line.price * pax,
+  }));
+  const distanceQuoteSessions = hybridInStateKeys
+    ? sessions.filter((session) => hybridInStateKeys!.has(session.client_key))
+    : sessions;
 
   const quotation = calculateBookingQuotation({
     chargeBy: pricingChargeBy,
@@ -697,14 +754,15 @@ export async function resolveBookingQuotation(
     selectedSessionStyles: pricedSessionStyles,
     selectedStyleExtras: pricedStyleExtras,
     selectedAddOns,
+    extraEventLines: pricedExtraEventLines,
     travel:
-      travelPricing.kind === "distance"
+      travelPricing.kind === "distance" || travelPricing.kind === "hybrid"
         ? {
             enabled: true,
             ratePerKm: settings.travel.rate_per_km,
             longDistanceRatePerKm: settings.travel.long_distance_rate_per_km,
             timeSlots: settings.time_slots,
-            sessions,
+            sessions: distanceQuoteSessions,
             distanceKmBySessionKey,
           }
         : regionTravel,

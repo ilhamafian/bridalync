@@ -318,7 +318,9 @@ export async function POST(req: NextRequest) {
     switch (stepData.step) {
       case "role_travel": {
         const { role, travel } = stepData;
-        const chargeByState = travel.enabled && travel.mode === "region";
+        const chargeByState =
+          travel.enabled &&
+          (travel.mode === "region" || travel.mode === "hybrid");
         const charge_by = chargeByState ? "package" : stepData.charge_by;
 
         await new UserModel().update(

@@ -8,6 +8,7 @@ import {
   IconEye,
   IconEyeOff,
   IconMap,
+  IconMapPin,
   IconRoute,
   IconUserHeart,
 } from "@tabler/icons-react";
@@ -110,7 +111,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
   }
 
   /**
-   * Validates the form. By state always prices each event per state and the
+   * Validates the form. By state and Hybrid price each event per state and the
    * caller switches `charge_by` to event.
    */
   function buildTravel(): { travel: TravelSettingsPayload } | { error: string } {
@@ -141,6 +142,47 @@ export function useTravelSettingsForm(initial: TravelSetting) {
           region_mode: "per_event",
           region_prices: saved.region_prices,
           location: location ?? saved.location,
+          show_fee: showFee,
+          ...accommodation,
+        },
+      };
+    }
+
+    if (enabled && mode === "hybrid") {
+      const parsedRate = Number.parseFloat(ratePerKm);
+      if (Number.isNaN(parsedRate) || parsedRate < 0) {
+        return { error: "Enter a valid travel rate per km." };
+      }
+      const longDistanceRaw = longDistanceRatePerKm.trim();
+      const parsedLongDistanceRate =
+        longDistanceRaw === "" ? null : Number.parseFloat(longDistanceRaw);
+      if (
+        parsedLongDistanceRate !== null &&
+        (Number.isNaN(parsedLongDistanceRate) || parsedLongDistanceRate < 0)
+      ) {
+        return {
+          error: `Enter a valid rate for trips over ${LONG_DISTANCE_THRESHOLD_KM} km.`,
+        };
+      }
+      if (!location) {
+        return { error: "Pick a base location on the map." };
+      }
+      if (!baseRegion) {
+        return {
+          error:
+            "Pick a base location in Malaysia so your base state can be detected.",
+        };
+      }
+
+      return {
+        travel: {
+          enabled: true,
+          mode: "hybrid",
+          rate_per_km: parsedRate,
+          long_distance_rate_per_km: parsedLongDistanceRate,
+          region_mode: "per_event",
+          region_prices: saved.region_prices,
+          location,
           show_fee: showFee,
           ...accommodation,
         },
@@ -335,6 +377,14 @@ export function TravelSettingsFields({
               />
               <RadioGroupItem value="region" aria-label="By state" />
             </label>
+            <label className={cn(settingsRowClassName, "cursor-pointer")}>
+              <IconBadge icon={IconMapPin} />
+              <RowText
+                title="Hybrid"
+                description="Distance inside your base state. Each event's price for other states."
+              />
+              <RadioGroupItem value="hybrid" aria-label="Hybrid" />
+            </label>
           </GlassRadioGroup>
         </SettingsSection>
       ) : null}
@@ -366,7 +416,22 @@ export function TravelSettingsFields({
         </SettingsCard>
       ) : null}
 
-      {enabled && mode === "distance" ? (
+      {enabled && mode === "hybrid" ? (
+        <SettingsCard>
+          <p className="text-muted-foreground">
+            Inside{" "}
+            {baseRegion ? getRegionLabel(baseRegion) : "your base state"},
+            clients pay the event price plus the per-km rate. Outside it, they
+            pay that event&apos;s price for the state. A booking in more than
+            one place pays each of those prices.
+            {chargeBy === "style"
+              ? " This switches you to charging by event."
+              : ""}
+          </p>
+        </SettingsCard>
+      ) : null}
+
+      {enabled && (mode === "distance" || mode === "hybrid") ? (
         <>
         <SettingsSection title="Rate">
           <SettingsList>
@@ -390,6 +455,9 @@ export function TravelSettingsFields({
           <p className="text-xs text-muted-foreground">
             For example, 10 km away at RM 1/km adds RM 20, and 120 km at RM
             1.50/km adds RM 360.
+            {mode === "hybrid"
+              ? " This rate applies inside your base state."
+              : ""}
           </p>
         </SettingsSection>
 
@@ -415,6 +483,12 @@ export function TravelSettingsFields({
               <RadioGroupItem value="hide" aria-label="Hide fee" />
             </label>
           </GlassRadioGroup>
+          {mode === "hybrid" ? (
+            <p className="text-xs text-muted-foreground">
+              Show or hide applies to the per-km fee. State prices are always
+              listed with the event.
+            </p>
+          ) : null}
         </SettingsSection>
         </>
       ) : null}

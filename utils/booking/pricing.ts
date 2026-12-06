@@ -16,6 +16,8 @@ export type BreakdownSessionItem = QuotationLineItem & {
   morningCallCount?: number;
   /** Style extra charges already included in `amountRm`; only the stylist's dashboard lists them. */
   styleExtras?: QuotationLineItem[];
+  /** Hybrid state-price row. The distance fee stays on the home event line. */
+  excludesTravelFee?: boolean;
 };
 
 export type BookingQuotationBreakdown = {
@@ -110,6 +112,11 @@ export type CalculateQuotationInput = {
   selectedStyleExtras?: QuotationLineItemInput[];
   selectedAddOns: QuotationLineItemInput[];
   travel?: TravelQuotationInput;
+  /**
+   * Hybrid travel: one full event price per state outside the base state.
+   * Own rows in the total, left out of the distance split. Pax is already applied.
+   */
+  extraEventLines?: { label: string; price: number }[];
 };
 
 /** Round money to whole ringgit. */
@@ -352,13 +359,24 @@ export function applyPaymentProcessingFee(
     ...sessions[0],
     amountRm: roundSen(sessions[0].amountRm + feeRm - assignedSen / 100),
   };
-  const travelShares = splitEvenlySen(travelFeeRm, sessions.length);
+  const travelShareIndexes = sessions.flatMap((item, index) =>
+    item.excludesTravelFee ? [] : [index]
+  );
+  const shareIndexes =
+    travelShareIndexes.length > 0
+      ? travelShareIndexes
+      : sessions.map((_, index) => index);
+  const travelShares = splitEvenlySen(travelFeeRm, shareIndexes.length);
+  const travelShareByIndex = new Array<number>(sessions.length).fill(0);
+  shareIndexes.forEach((sessionIndex, shareIndex) => {
+    travelShareByIndex[sessionIndex] = travelShares[shareIndex] ?? 0;
+  });
 
   return {
     lineItems: [
       ...sessions.map((item, index) => ({
         label: item.label,
-        amountRm: roundSen(item.amountRm + travelShares[index]),
+        amountRm: roundSen(item.amountRm + (travelShareByIndex[index] ?? 0)),
       })),
       ...addOns.map(({ label, amountRm }) => ({ label, amountRm })),
     ],
@@ -616,6 +634,16 @@ export function calculateBookingQuotation(
       ...(itemStyleExtras.length > 0 ? { styleExtras: itemStyleExtras } : {}),
     });
   });
+
+  for (const line of input.extraEventLines ?? []) {
+    const amountRm = roundRm(line.price);
+    lineItems.push({ label: line.label, amountRm });
+    sessionPrices.push({
+      label: line.label,
+      amountRm,
+      excludesTravelFee: true,
+    });
+  }
 
   const addOnPrices = input.selectedAddOns.map((addOn) => ({
     label: addOn.name,

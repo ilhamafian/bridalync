@@ -90,6 +90,24 @@ function toBookingFormTravel(
       };
     case "region_per_event":
       return { kind: "region_per_event", baseLocation: travel.location };
+    case "hybrid":
+      if (!travel.base_region) {
+        return {
+          kind: "distance",
+          origin: travel.location.location,
+          baseLocation: travel.location,
+          ratePerKm: travel.rate_per_km,
+          longDistanceRatePerKm: travel.long_distance_rate_per_km,
+        };
+      }
+      return {
+        kind: "hybrid",
+        origin: travel.location.location,
+        baseLocation: travel.location,
+        baseRegion: travel.base_region,
+        ratePerKm: travel.rate_per_km,
+        longDistanceRatePerKm: travel.long_distance_rate_per_km,
+      };
   }
 }
 

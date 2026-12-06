@@ -218,14 +218,14 @@ export async function PATCH(req: NextRequest) {
     if (
       parsed.data.charge_by === "style" &&
       existing.travel.enabled &&
-      existing.travel.mode === "region" &&
+      (existing.travel.mode === "region" || existing.travel.mode === "hybrid") &&
       parsed.data.travel?.mode !== "distance" &&
       parsed.data.travel?.enabled !== false
     ) {
       return createResponse(
         {
           error:
-            "Travel is priced by state, so clients are charged by event. Switch the travel fee to distance before charging by style.",
+            "Travel is priced by state or hybrid, so clients are charged by event. Switch the travel fee to distance before charging by style.",
         },
         400
       );
@@ -264,9 +264,26 @@ export async function PATCH(req: NextRequest) {
 
     const update = mergeSettingsUpdate(existing, parsed.data);
 
-    if (update.travel?.enabled && update.travel.mode === "region") {
+    if (
+      update.travel?.enabled &&
+      (update.travel.mode === "region" || update.travel.mode === "hybrid")
+    ) {
       update.travel = { ...update.travel, region_mode: "per_event" };
       update.charge_by = "package";
+    }
+
+    if (
+      update.travel?.enabled &&
+      update.travel.mode === "hybrid" &&
+      !update.travel.base_region
+    ) {
+      return createResponse(
+        {
+          error:
+            "Pick a base location in Malaysia so your base state can be detected.",
+        },
+        400
+      );
     }
 
     if (

@@ -44,10 +44,11 @@ import type {
 } from "@/schemas/packageSchema";
 import type {
   MorningCallSetting,
+  RegionId,
   RegionPrices,
   TimeSlot,
 } from "@/schemas/settingSchema";
-import { useRegionQuote } from "@/hooks/use-venue-regions";
+import { useRegionQuote, useVenueRegions } from "@/hooks/use-venue-regions";
 import { formatLocationAddress } from "@/utils/session";
 import {
   isValidInstagramUsername,
@@ -58,6 +59,11 @@ import {
   timeRangesOverlap,
   toDateKey,
 } from "@/utils/booking/availability";
+import {
+  hybridQuotationParts,
+  quoteHybridEvent,
+  type HybridQuotationParts,
+} from "@/utils/booking/hybridTravel";
 import {
   getRegionEventPrice,
   getRegionLabel,
@@ -136,7 +142,18 @@ export type BookingFormTravel =
   /** One price per region, folded into the booking price. */
   | { kind: "region_fixed"; prices: RegionPrices; baseLocation: Address }
   /** Each event's `regionPrices` is its full price per region. */
-  | { kind: "region_per_event"; baseLocation: Address };
+  | { kind: "region_per_event"; baseLocation: Address }
+  /**
+   * Event price plus per-km inside `baseRegion`; each event's state price outside it.
+   */
+  | {
+      kind: "hybrid";
+      origin: LatLng;
+      baseLocation: Address;
+      baseRegion: RegionId;
+      ratePerKm: number;
+      longDistanceRatePerKm?: number;
+    };
 
 export type BookingFormCatalog = {
   packages: PackageCatalogItem[];
@@ -165,6 +182,21 @@ type VenueDistance =
   | { status: "error" };
 
 const NO_STYLE_VALUE = "__none__";
+
+type HybridFormQuote =
+  | { status: "pending" }
+  | { status: "error"; error: string }
+  | { status: "ready"; parts: HybridQuotationParts };
+
+function hybridAwayLabel(quote: HybridFormQuote | null) {
+  if (!quote || quote.status === "pending") return "Checking…";
+  if (quote.status === "error") return quote.error;
+  const awayRm =
+    quote.parts.inStateSessionKeys.length > 0
+      ? quote.parts.depositBaseRm - quote.parts.primary.priceRm
+      : quote.parts.depositBaseRm;
+  return awayRm === 0 ? "None" : formatRm(awayRm);
+}
 
 function venueKey(location: LatLng) {
   return `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`;
@@ -546,7 +578,15 @@ export function BookingForm({
   >({});
   const requestedVenuesRef = useRef(new Set<string>());
 
-  const distanceTravel = travel?.kind === "distance" ? travel : null;
+  const distanceTravel =
+    travel?.kind === "distance" || travel?.kind === "hybrid" ? travel : null;
+  /** Hybrid event prices apply to new-style event bookings. Others and legacy stay on distance. */
+  const hybridEventPricing =
+    travel?.kind === "hybrid" &&
+    !isOthers &&
+    !isLegacy &&
+    selectedEvent !== null &&
+    !isGoogleImport;
 
   /** Region pricing applies to new-style bookings only; legacy ones keep their catalog prices. */
   const regionPricing = useMemo(
@@ -570,16 +610,99 @@ export function BookingForm({
     regionPricing?.prices,
     regionPricing !== null && !isGoogleImport
   );
+  const hybridVenueRegions = useVenueRegions(venueLocations, hybridEventPricing);
   const regionPriceRm =
     regionQuote.status === "ready" && regionQuote.result?.ok
       ? regionQuote.result.priceRm
       : null;
 
+  const hybridQuote = useMemo((): HybridFormQuote | null => {
+    if (!hybridEventPricing || travel?.kind !== "hybrid" || !selectedEvent) {
+      return null;
+    }
+    const inputs: {
+      clientKey: string;
+      regionId: RegionId | null;
+      date: string;
+      walkIn: boolean;
+    }[] = [];
+    for (const session of form.sessions) {
+      if (session.walk_in) {
+        inputs.push({
+          clientKey: session.client_key,
+          regionId: travel.baseRegion,
+          date: session.date ? `${session.date}T12:00:00` : "",
+          walkIn: true,
+        });
+        continue;
+      }
+      if (!session.location) continue;
+      const region = hybridVenueRegions[venueKey(session.location.location)];
+      if (region?.status === "error") {
+        return {
+          status: "error",
+          error:
+            "Couldn't check the venue's state. Check the locations and try again.",
+        };
+      }
+      if (region?.status !== "ready") return { status: "pending" };
+      inputs.push({
+        clientKey: session.client_key,
+        regionId: region.regionId,
+        date: session.date ? `${session.date}T12:00:00` : "",
+        walkIn: false,
+      });
+    }
+    if (inputs.length === 0) return { status: "pending" };
+    const result = quoteHybridEvent({
+      baseRegion: travel.baseRegion,
+      eventPrice: selectedEvent.price,
+      regionPrices: selectedEvent.regionPrices,
+      eventId: selectedEvent._id,
+      hotDatePriceMap,
+      sessions: inputs,
+    });
+    if (!result.ok) return { status: "error", error: result.error };
+    return {
+      status: "ready",
+      parts: hybridQuotationParts(selectedEvent.name, result),
+    };
+  }, [
+    hybridEventPricing,
+    travel,
+    selectedEvent,
+    form.sessions,
+    hybridVenueRegions,
+    hotDatePriceMap,
+  ]);
+
+  const distanceTargetKeys = useMemo(() => {
+    if (!distanceTravel) return "";
+    return form.sessions
+      .filter((session) => {
+        if (session.walk_in || !session.location) return false;
+        if (!hybridEventPricing || travel?.kind !== "hybrid") return true;
+        const region = hybridVenueRegions[venueKey(session.location.location)];
+        return (
+          region?.status === "ready" && region.regionId === travel.baseRegion
+        );
+      })
+      .map((session) => session.client_key)
+      .join(",");
+  }, [
+    distanceTravel,
+    form.sessions,
+    hybridEventPricing,
+    hybridVenueRegions,
+    travel,
+  ]);
+
   useEffect(() => {
     if (!distanceTravel) return;
+    const targets = new Set(distanceTargetKeys.split(",").filter(Boolean));
 
     for (const session of form.sessions) {
-      if (session.walk_in || !session.location) continue;
+      if (!targets.has(session.client_key) || !session.location) continue;
       const destination = session.location.location;
       const key = venueKey(destination);
       if (requestedVenuesRef.current.has(key)) continue;
@@ -608,14 +731,28 @@ export function BookingForm({
           }));
         });
     }
-  }, [distanceTravel, form.sessions]);
+  }, [distanceTravel, form.sessions, distanceTargetKeys]);
 
   const travelQuote = useMemo(() => {
     if (!distanceTravel) return { status: "ready" as const, feeRm: 0 };
+    if (hybridEventPricing && hybridQuote?.status !== "ready") {
+      return {
+        status: hybridQuote?.status === "error" ? "ready" : "loading",
+        feeRm: 0,
+      } as const;
+    }
+
+    const inStateKeys =
+      hybridQuote?.status === "ready"
+        ? new Set(hybridQuote.parts.inStateSessionKeys)
+        : null;
+    const quotedSessions = form.sessions.filter((session) =>
+      inStateKeys ? inStateKeys.has(session.client_key) : true
+    );
 
     const distanceKmBySessionKey: Record<string, number> = {};
     let status: VenueDistance["status"] = "ready";
-    for (const session of form.sessions) {
+    for (const session of quotedSessions) {
       if (session.walk_in) {
         distanceKmBySessionKey[session.client_key] = 0;
         continue;
@@ -633,7 +770,7 @@ export function BookingForm({
 
     const feeRm = roundRm(
       calculateTravelFeeRm({
-        sessions: form.sessions
+        sessions: quotedSessions
           .filter((session) => session.location && session.time_slots.length > 0)
           .map((session) => ({
             client_key: session.client_key,
@@ -649,7 +786,14 @@ export function BookingForm({
     );
 
     return { status, feeRm };
-  }, [distanceTravel, form.sessions, venueDistances, timeSlots]);
+  }, [
+    distanceTravel,
+    form.sessions,
+    venueDistances,
+    timeSlots,
+    hybridEventPricing,
+    hybridQuote,
+  ]);
 
   const styleExtrasOffered = chargeBy === "package" && hasStyleExtras(styles);
   const styleOptional =
@@ -732,13 +876,17 @@ export function BookingForm({
           selectedEvent._id
         )
       : [];
+    const hybridChargeRm =
+      hybridQuote?.status === "ready" ? hybridQuote.parts.depositBaseRm : null;
     const sessionsRm = isOthers
       ? roundRm(othersPrice ?? 0)
       : chargeBy === "package" && selectedEvent
         ? roundRm(
-            regionPricing?.perEvent && regionPriceRm !== null
-              ? getRegionEventPrice(regionPriceRm, eventHotDatePrice)
-              : resolveEffectivePrice(selectedEvent.price, eventHotDatePrice)
+            hybridChargeRm !== null
+              ? hybridChargeRm
+              : regionPricing?.perEvent && regionPriceRm !== null
+                ? getRegionEventPrice(regionPriceRm, eventHotDatePrice)
+                : resolveEffectivePrice(selectedEvent.price, eventHotDatePrice)
           )
         : chargeBy === "package"
         ? form.packageIds.reduce((sum, packageId) => {
@@ -805,6 +953,7 @@ export function BookingForm({
     travelQuote.feeRm,
     regionPricing,
     regionPriceRm,
+    hybridQuote,
     chargeBy,
     selectedEvent,
     isOthers,
@@ -1162,6 +1311,15 @@ export function BookingForm({
         )
       ) {
         return { error: "Sessions in the same booking can't overlap." };
+      }
+    }
+
+    if (hybridEventPricing && !isGoogleImport) {
+      if (hybridQuote?.status === "error") return { error: hybridQuote.error };
+      if (hybridQuote?.status !== "ready") {
+        return {
+          error: "Still checking the venue's state. Try again in a moment.",
+        };
       }
     }
 
@@ -2023,6 +2181,19 @@ export function BookingForm({
             <Separator />
 
             <div className="flex flex-col gap-3">
+              {hybridEventPricing ? (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">Outside base state</span>
+                  <span
+                    className={cn(
+                      "text-right",
+                      hybridQuote?.status === "error" && "text-destructive"
+                    )}
+                  >
+                    {hybridAwayLabel(hybridQuote)}
+                  </span>
+                </div>
+              ) : null}
               {regionPricing ? (
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-muted-foreground">State pricing</span>

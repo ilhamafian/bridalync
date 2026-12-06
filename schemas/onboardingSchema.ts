@@ -68,6 +68,14 @@ const travelStepSchema = travelSettingSchema
   .refine(
     (travel) => travel.accommodation_by !== "client" || !!travel.base_region,
     { message: "Pick your base state for out-of-state bookings." }
+  )
+  .refine(
+    (travel) =>
+      !travel.enabled || travel.mode !== "hybrid" || !!travel.base_region,
+    {
+      message:
+        "Pick a base location in Malaysia so your base state can be detected.",
+    }
   );
 
 export const onboardingRoleTravelSchema = z.object({

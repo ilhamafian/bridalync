@@ -48,9 +48,10 @@ export function SettingsCategoryPage({
   const { setPaymentMethod } = usePaymentMethod();
   const [chargeBy, setChargeBy] = useState(packages.chargeBy);
   const [travel, setTravel] = useState(settings.initialSettings.travel);
-  const regionPricesPerEvent =
-    chargeBy === "package" &&
-    getTravelPricing(travel, chargeBy).kind === "region_per_event";
+  const travelKind =
+    chargeBy === "package" ? getTravelPricing(travel, chargeBy).kind : "none";
+  const regionPricesPerEvent = travelKind === "region_per_event";
+  const hybridTravel = travelKind === "hybrid";
   const unservedRegions = useMemo(() => getUnservedRegions(travel), [travel]);
   const meta = category ? getSettingsCategoryMeta(category, styleTerms) : null;
   const isPackages = category === "events";
@@ -89,6 +90,8 @@ export function SettingsCategoryPage({
             initialShowAddOnPrices={packages.showAddOnPrices}
             chargeBy={chargeBy}
             regionPricesPerEvent={regionPricesPerEvent}
+            hybridTravel={hybridTravel}
+            baseRegion={travel.base_region ?? null}
             unservedRegions={unservedRegions}
             styleTerms={styleTerms}
           />

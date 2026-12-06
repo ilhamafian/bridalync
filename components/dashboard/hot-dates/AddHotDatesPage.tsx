@@ -104,6 +104,7 @@ export function AddHotDatesPage({
   catalog,
   chargeBy,
   hotDateIsExtraCharge = false,
+  hybridTravel = false,
   initialDates,
   onSaved,
 }: {
@@ -112,6 +113,11 @@ export function AddHotDatesPage({
   chargeBy: "package" | "style";
   /** Events are priced per state, so a hot date amount is added on top of the state price. */
   hotDateIsExtraCharge?: boolean;
+  /**
+   * Hybrid: the amount replaces the home event price, and is added on top of
+   * each out-of-state price.
+   */
+  hybridTravel?: boolean;
   /** YYYY-MM-DD keys, set when editing existing hot dates from the list. */
   initialDates?: string[];
   onSaved: (hotDates: HotDateItem[]) => void;
@@ -426,6 +432,9 @@ export function AddHotDatesPage({
                   </SettingsList>
                   <p className="text-xs text-muted-foreground">
                     Leave a field blank to keep the usual price.
+                    {hybridTravel
+                      ? " Inside your base state this replaces the event price. Outside it, the same amount is added on top of that state's price."
+                      : ""}
                   </p>
                 </>
               )}

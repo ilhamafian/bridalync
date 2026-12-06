@@ -129,7 +129,13 @@ import {
   useOutOfStateVenues,
   useRegionQuote,
   useUnservedVenues,
+  useVenueRegions,
+  venueKey,
 } from "@/hooks/use-venue-regions";
+import {
+  hybridQuotationParts,
+  quoteHybridEvent,
+} from "@/utils/booking/hybridTravel";
 import {
   getRegionEventPrice,
   getRegionLabel,
@@ -1232,7 +1238,8 @@ export default function ClientPage() {
     ? getTravelPricing(settings.travel, chargeBy)
     : ({ kind: "none" } as const);
   const travelOrigin =
-    settings && travelPricing.kind === "distance"
+    settings &&
+    (travelPricing.kind === "distance" || travelPricing.kind === "hybrid")
       ? settings.travel.location.location
       : null;
   const baseAddress = settings?.travel.location ?? null;
@@ -1256,6 +1263,11 @@ export default function ClientPage() {
     regionPricingEnabled
   );
   const baseRegion = settings?.travel.base_region;
+  const hybridPricing = travelPricing.kind === "hybrid";
+  const hybridVenueRegions = useVenueRegions(
+    venueLocations,
+    hybridPricing && !!baseRegion
+  );
   const accommodationByClient =
     settings?.travel.accommodation_by === "client" && !!baseRegion;
   const outOfStateCheck = useOutOfStateVenues(
@@ -1276,6 +1288,80 @@ export default function ClientPage() {
     regionQuote.status === "ready" && regionQuote.result?.ok
       ? regionQuote.result.priceRm
       : null;
+
+  const hybridQuote = useMemo(() => {
+    if (!hybridPricing || !selectedEvent || !selectedPackageId) return null;
+    if (!baseRegion) return { error: t.venueStateUnavailable };
+    const inputs: {
+      clientKey: string;
+      regionId: typeof baseRegion | null;
+      date: Date;
+      walkIn: boolean;
+    }[] = [];
+    for (const session of sessions) {
+      if (session.walk_in) {
+        inputs.push({
+          clientKey: session.client_key,
+          regionId: baseRegion,
+          date: session.date,
+          walkIn: true,
+        });
+        continue;
+      }
+      if (!session.location) continue;
+      const region = hybridVenueRegions[venueKey(session.location.location)];
+      if (region?.status === "error") return { error: t.venueStateUnavailable };
+      if (region?.status !== "ready") return { pending: true as const };
+      inputs.push({
+        clientKey: session.client_key,
+        regionId: region.regionId,
+        date: session.date,
+        walkIn: false,
+      });
+    }
+    if (inputs.length === 0) return { pending: true as const };
+    const result = quoteHybridEvent({
+      baseRegion,
+      eventPrice: selectedEvent.price ?? 0,
+      regionPrices: selectedEvent.region_prices,
+      eventId: selectedPackageId,
+      hotDatePriceMap,
+      sessions: inputs,
+    });
+    if (!result.ok) {
+      return {
+        error: result.regionId
+          ? format(t.regionNotServed, {
+              region: getRegionLabel(result.regionId),
+            })
+          : t.venueOutsideServiceArea,
+      };
+    }
+    return { parts: hybridQuotationParts(selectedEvent.name, result) };
+  }, [
+    hybridPricing,
+    selectedEvent,
+    selectedPackageId,
+    baseRegion,
+    sessions,
+    hybridVenueRegions,
+    hotDatePriceMap,
+    t,
+    format,
+  ]);
+
+  const inStateDistanceKeys = useMemo(() => {
+    if (!hybridPricing || !baseRegion) return null;
+    const keys: string[] = [];
+    for (const session of sessions) {
+      if (session.walk_in || !session.location) continue;
+      const region = hybridVenueRegions[venueKey(session.location.location)];
+      if (region?.status === "ready" && region.regionId === baseRegion) {
+        keys.push(session.client_key);
+      }
+    }
+    return keys.join(",");
+  }, [hybridPricing, baseRegion, sessions, hybridVenueRegions]);
 
   const distanceKmBySessionKey = useMemo(() => {
     const distances: Record<string, number | undefined> = {};
@@ -1314,19 +1400,21 @@ export default function ClientPage() {
 
   const includeProcessingFee = settings?.payment.method === "payment_gateway";
   const quotation = useMemo(() => {
+    const hybridParts =
+      hybridQuote && "parts" in hybridQuote ? hybridQuote.parts : null;
     const packages =
       selectedEvent && selectedPackageId
         ? [
             {
-              name: selectedEvent.name,
-              price: eventPriceRm,
+              name: hybridParts?.primary.name ?? selectedEvent.name,
+              price: hybridParts?.primary.priceRm ?? eventPriceRm,
               deposit:
                 chargeBy === "style"
                   ? 0
                   : resolveDepositRm(
                       selectedEvent.deposit,
                       selectedEvent.deposit_type,
-                      eventPriceRm
+                      hybridParts?.depositBaseRm ?? eventPriceRm
                     ),
               morningCall: getMorningCallCharge(
                 settings?.morning_call,
@@ -1335,6 +1423,12 @@ export default function ClientPage() {
             },
           ]
         : [];
+    const inStateKeys = hybridParts
+      ? new Set(hybridParts.inStateSessionKeys)
+      : null;
+    const distanceSessions = inStateKeys
+      ? sessions.filter((session) => inStateKeys.has(session.client_key))
+      : sessions;
     const base = calculateBookingQuotation({
       chargeBy,
       selectedPackages: applyPaxToPricedItems(packages, pax),
@@ -1347,14 +1441,19 @@ export default function ClientPage() {
         name: addOn.name,
         price: addOn.price,
       })),
+      extraEventLines: hybridParts?.extraLines.map((line) => ({
+        label: line.label,
+        price: line.priceRm * pax,
+      })),
       travel:
-        settings && travelPricing.kind === "distance"
+        settings &&
+        (travelPricing.kind === "distance" || travelPricing.kind === "hybrid")
           ? {
               enabled: true,
               ratePerKm: settings.travel.rate_per_km,
               longDistanceRatePerKm: settings.travel.long_distance_rate_per_km,
               timeSlots: settings.time_slots,
-              sessions,
+              sessions: distanceSessions,
               distanceKmBySessionKey,
             }
           : travelPricing.kind === "region_fixed" && regionPriceRm !== null
@@ -1371,6 +1470,7 @@ export default function ClientPage() {
     selectedEvent,
     selectedPackageId,
     eventPriceRm,
+    hybridQuote,
     selectedSessionStyles,
     selectedStyleExtras,
     selectedAddOnItems,
@@ -1574,9 +1674,15 @@ export default function ClientPage() {
       return;
     }
 
+    const inStateKeys =
+      travelPricing.kind === "hybrid"
+        ? new Set(inStateDistanceKeys?.split(",").filter(Boolean))
+        : null;
     const sessionsWithLocation = sessions.filter(
       (session): session is SessionForm & { location: Address } =>
-        Boolean(session.location) && !session.walk_in
+        Boolean(session.location) &&
+        !session.walk_in &&
+        (inStateKeys === null || inStateKeys.has(session.client_key))
     );
 
     if (sessionsWithLocation.length === 0) {
@@ -1709,7 +1815,7 @@ export default function ClientPage() {
     return () => {
       abortController.abort();
     };
-  }, [sessions, travelOrigin?.lat, travelOrigin?.lng]);
+  }, [sessions, travelOrigin?.lat, travelOrigin?.lng, travelPricing.kind, inStateDistanceKeys]);
 
   function handleAddSession() {
     if (
@@ -1787,31 +1893,49 @@ export default function ClientPage() {
     sessions.length > 0 && sessions.every((session) => session.location);
   const allDistancesReady =
     !travelOrigin ||
-    sessions.every(
-      (session) =>
-        session.walk_in ||
-        sessionRoadDistances[session.client_key]?.status === "ready"
-    );
+    sessions.every((session) => {
+      if (session.walk_in || !session.location) return true;
+      if (hybridPricing && baseRegion) {
+        const region = hybridVenueRegions[venueKey(session.location.location)];
+        if (region?.status !== "ready") return false;
+        if (region.regionId !== baseRegion) return true;
+      }
+      return sessionRoadDistances[session.client_key]?.status === "ready";
+    });
 
+  const hybridQuoteReady =
+    !hybridPricing || (hybridQuote !== null && "parts" in hybridQuote);
   const regionReady =
-    !regionPricingEnabled ||
-    (regionQuote.status === "ready" && regionQuote.result?.ok !== false);
-  const regionMessage = !regionPricingEnabled || !allLocationsSet || unservedRegion
+    hybridPricing
+      ? hybridQuoteReady
+      : !regionPricingEnabled ||
+        (regionQuote.status === "ready" && regionQuote.result?.ok !== false);
+  const regionMessage = unservedRegion
     ? null
-    : regionQuote.status === "loading"
-      ? { text: t.checkingVenueState, isError: false }
-      : regionQuote.status === "error"
-        ? { text: t.venueStateUnavailable, isError: true }
-        : regionQuote.result && !regionQuote.result.ok
-          ? {
-              text: regionQuote.result.regionId
-                ? format(t.regionNotServed, {
-                    region: getRegionLabel(regionQuote.result.regionId),
-                  })
-                : t.venueOutsideServiceArea,
-              isError: true,
-            }
-          : null;
+    : hybridPricing
+      ? !allLocationsSet
+        ? null
+        : !hybridQuote || "pending" in hybridQuote
+          ? { text: t.checkingVenueState, isError: false }
+          : "error" in hybridQuote
+            ? { text: hybridQuote.error, isError: true }
+            : null
+      : !regionPricingEnabled || !allLocationsSet
+        ? null
+        : regionQuote.status === "loading"
+          ? { text: t.checkingVenueState, isError: false }
+          : regionQuote.status === "error"
+            ? { text: t.venueStateUnavailable, isError: true }
+            : regionQuote.result && !regionQuote.result.ok
+              ? {
+                  text: regionQuote.result.regionId
+                    ? format(t.regionNotServed, {
+                        region: getRegionLabel(regionQuote.result.regionId),
+                      })
+                    : t.venueOutsideServiceArea,
+                  isError: true,
+                }
+              : null;
 
   const sessionLocationHelperTextByKey = useMemo(() => {
     const messages: Record<string, string | undefined> = {};

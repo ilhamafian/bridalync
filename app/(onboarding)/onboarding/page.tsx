@@ -449,7 +449,8 @@ function OnboardingPageContent() {
     }
 
     const chargeBy =
-      travelForm.enabled && travelForm.mode === "region"
+      travelForm.enabled &&
+      (travelForm.mode === "region" || travelForm.mode === "hybrid")
         ? "package"
         : getDefaultChargeBy(selectedRole);
     const result = travelForm.buildTravel();

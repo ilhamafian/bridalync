@@ -309,6 +309,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
           hotDateIsExtraCharge={
             data.bookings.travel?.kind === "region_per_event"
           }
+          hybridTravel={data.bookings.travel?.kind === "hybrid"}
           initialDates={hotDateDraft.dates}
           onSaved={(next) => {
             setHotDates(next);

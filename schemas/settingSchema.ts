@@ -30,7 +30,7 @@ export const regionPricesSchema = z.partialRecord(
   z.number().min(0)
 );
 
-export const travelModeSchema = z.enum(["distance", "region"]);
+export const travelModeSchema = z.enum(["distance", "region", "hybrid"]);
 export const travelRegionModeSchema = z.enum(["fixed", "per_event"]);
 export const accommodationProviderSchema = z.enum(["self", "client"]);
 
@@ -41,11 +41,13 @@ export const travelSettingSchema = z.object({
   rate_per_km: z.number(),
   /** Replaces `rate_per_km` for the whole trip beyond `LONG_DISTANCE_THRESHOLD_KM`; unset = same rate. */
   long_distance_rate_per_km: z.number().min(0).optional(),
-  /** Base for distance mode; region mode keeps whatever is stored. */
+  /** Base for distance and hybrid; By state keeps whatever is stored. */
   location: addressSchema,
   /**
-   * By state saves `per_event` and switches `charge_by` to event. Each event
-   * then has its own price per state. `fixed` remains only on accounts saved
+   * By state and Hybrid save `per_event` and switch `charge_by` to event.
+   * By state: each event's price per state replaces the event price. Hybrid:
+   * the event price plus the per-km rate inside the base state, and each
+   * event's state price outside it. `fixed` remains only on accounts saved
    * before that switch. Missing = fixed.
    */
   region_mode: travelRegionModeSchema.optional(),
