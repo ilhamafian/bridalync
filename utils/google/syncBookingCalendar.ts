@@ -28,12 +28,25 @@ const SYNCED_STATUSES = new Set<PersistedBooking["status"]>([
 
 class GoogleUnauthorizedError extends Error {}
 
+/**
+ * Indexes cleared when a booking leaves the calendar. Covers the current sessions
+ * plus earlier ones dropped from the booking when the property search misses them.
+ */
+const REMOVAL_INDEX_SPAN = 12;
+
 /** Google event ids must be base32hex (`a-v`, `0-9`); Mongo ids are hex, so this is stable. */
 function eventIdFor(bookingId: string, sessionIndex: number) {
-  const base = /^[0-9a-f]+$/.test(bookingId)
-    ? bookingId
+  const normalized = bookingId.trim().toLowerCase();
+  const base = /^[0-9a-f]+$/.test(normalized)
+    ? normalized
     : createHash("sha1").update(bookingId).digest("hex");
   return `bl${base}s${sessionIndex}`;
+}
+
+/** Same id string stored on the event, so cancel/delete can find it again. */
+function propertyBookingId(bookingId: string) {
+  const normalized = bookingId.trim().toLowerCase();
+  return /^[0-9a-f]+$/.test(normalized) ? normalized : bookingId;
 }
 
 async function googleRequest(
@@ -154,17 +167,31 @@ function buildEventBody(
 }
 
 async function listBookingEventIds(accessToken: string, bookingId: string) {
-  const params = new URLSearchParams({
-    privateExtendedProperty: `${BRIDALYNC_BOOKING_PROPERTY}=${bookingId}`,
-    showDeleted: "false",
-    maxResults: "100",
-  });
-  const response = await googleRequest(accessToken, "GET", `?${params}`);
-  await ensureOk(response, "list");
-  const data = (await response.json()) as { items?: Array<{ id?: string }> };
-  return (data.items ?? [])
-    .map((item) => item.id)
-    .filter((id): id is string => Boolean(id));
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  const bookingKey = propertyBookingId(bookingId);
+
+  for (let page = 0; page < 5; page += 1) {
+    const params = new URLSearchParams({
+      privateExtendedProperty: `${BRIDALYNC_BOOKING_PROPERTY}=${bookingKey}`,
+      showDeleted: "false",
+      maxResults: "100",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const response = await googleRequest(accessToken, "GET", `?${params}`);
+    await ensureOk(response, "list");
+    const data = (await response.json()) as {
+      items?: Array<{ id?: string }>;
+      nextPageToken?: string;
+    };
+    for (const item of data.items ?? []) {
+      if (item.id) ids.push(item.id);
+    }
+    pageToken = data.nextPageToken;
+    if (!pageToken) break;
+  }
+
+  return ids;
 }
 
 async function upsertEvent(
@@ -201,6 +228,52 @@ async function deleteEvent(accessToken: string, eventId: string) {
 }
 
 /**
+ * Deletes every event for this booking except `keepIds`.
+ * Session events use a deterministic id, so a cancel or delete still removes them
+ * when the extended-property search returns nothing.
+ */
+async function deleteUnwantedEvents(
+  accessToken: string,
+  bookingId: string,
+  sessionCount: number,
+  keepIds: ReadonlySet<string>
+) {
+  const wipe = keepIds.size === 0;
+  const span = wipe ? Math.max(sessionCount, REMOVAL_INDEX_SPAN) : sessionCount;
+  const ids = new Set<string>();
+  for (let index = 0; index < span; index += 1) {
+    ids.add(eventIdFor(bookingId, index));
+  }
+  // `eventIdFor(..., 0)` is `bl{booking}s0`; drop the index so `s10` still matches.
+  const ownPrefix = eventIdFor(bookingId, 0).slice(0, -1);
+
+  try {
+    for (const eventId of await listBookingEventIds(accessToken, bookingId)) {
+      if (eventId.startsWith(ownPrefix)) ids.add(eventId);
+    }
+  } catch (error) {
+    if (error instanceof GoogleUnauthorizedError) throw error;
+    console.error(
+      `[google-calendar-sync] list ${bookingId} failed:`,
+      error
+    );
+  }
+
+  for (const eventId of ids) {
+    if (keepIds.has(eventId)) continue;
+    try {
+      await deleteEvent(accessToken, eventId);
+    } catch (error) {
+      if (error instanceof GoogleUnauthorizedError) throw error;
+      console.error(
+        `[google-calendar-sync] delete ${eventId} failed:`,
+        error
+      );
+    }
+  }
+}
+
+/**
  * Mirrors a booking into the stylist's Google Calendar: one event per session while
  * the booking is confirmed/completed, none otherwise. Safe to call repeatedly.
  */
@@ -220,26 +293,31 @@ export async function syncBookingToGoogleCalendar(bookingId: string) {
     : [];
 
   await withAccessToken(booking.freelancerUserId, async (accessToken) => {
-    const existingIds = await listBookingEventIds(accessToken, id);
     const wantedIds = new Set(wanted.map((event) => event.id));
-
     for (const event of wanted) {
       await upsertEvent(accessToken, event);
     }
-    for (const eventId of existingIds) {
-      if (!wantedIds.has(eventId)) await deleteEvent(accessToken, eventId);
-    }
+    await deleteUnwantedEvents(
+      accessToken,
+      id,
+      booking.sessions.length,
+      wantedIds
+    );
   });
 }
 
 export async function removeBookingFromGoogleCalendar(
   freelancerUserId: string,
-  bookingId: string
+  bookingId: string,
+  sessionCount: number
 ) {
   await withAccessToken(freelancerUserId, async (accessToken) => {
-    for (const eventId of await listBookingEventIds(accessToken, bookingId)) {
-      await deleteEvent(accessToken, eventId);
-    }
+    await deleteUnwantedEvents(
+      accessToken,
+      bookingId,
+      sessionCount,
+      new Set()
+    );
   });
 }
 
@@ -285,9 +363,10 @@ export function scheduleUpcomingBookingsCalendarSync(freelancerUserId: string) {
 
 export function scheduleBookingCalendarRemoval(
   freelancerUserId: string,
-  bookingId: string
+  bookingId: string,
+  sessionCount: number
 ) {
   runInBackground(`remove ${bookingId}`, () =>
-    removeBookingFromGoogleCalendar(freelancerUserId, bookingId)
+    removeBookingFromGoogleCalendar(freelancerUserId, bookingId, sessionCount)
   );
 }

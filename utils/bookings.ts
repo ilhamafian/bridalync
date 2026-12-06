@@ -423,7 +423,11 @@ export async function deleteBooking(id: string) {
   const existing = await getBookingById(id);
   await bookingModel.delete(id);
   if (existing?.freelancerUserId && existing.source !== "google_calendar") {
-    scheduleBookingCalendarRemoval(existing.freelancerUserId, id);
+    scheduleBookingCalendarRemoval(
+      existing.freelancerUserId,
+      id,
+      existing.sessions?.length ?? 0
+    );
   }
   return true;
 }
