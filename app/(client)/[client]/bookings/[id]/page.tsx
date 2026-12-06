@@ -11,6 +11,7 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { AnimatedFlow } from "@/components/animated-flow";
 import { ClientBookingManage } from "@/components/booking/ClientBookingManage";
+import { ProfilePreviewBanner } from "@/components/booking/ProfilePreviewBanner";
 import { ManualPaymentStep } from "@/components/booking/ManualPaymentStep";
 import { BookingInvoice } from "@/components/BookingQuotation";
 import { BookingSessionList } from "@/components/BookingSessionList";
@@ -33,9 +34,16 @@ import {
 const frostedPanelClassName =
   "rounded-lg bg-white/30 p-3 shadow-sm ring-1 ring-white/60 backdrop-blur-sm dark:bg-white/10 dark:ring-white/15";
 
-function BookingResultLayout({ children }: { children: ReactNode }) {
+function BookingResultLayout({
+  children,
+  preview = false,
+}: {
+  children: ReactNode;
+  preview?: boolean;
+}) {
   return (
     <div className="safe-area-top @container/client relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+      {preview ? <ProfilePreviewBanner preferHistory={false} /> : null}
       <AnimatedFlow
         flowSpeed={0.9}
         distortionWarp={1.4}
@@ -43,7 +51,14 @@ function BookingResultLayout({ children }: { children: ReactNode }) {
         rotationAngle={120}
         className="pointer-events-none absolute inset-0 min-h-0"
       />
-      <div className="pointer-events-none fixed top-[calc(1rem+env(safe-area-inset-top,0px))] right-6 z-50">
+      <div
+        className={cn(
+          "pointer-events-none fixed right-6 z-50",
+          preview
+            ? "top-[calc(4rem+env(safe-area-inset-top,0px))]"
+            : "top-[calc(1rem+env(safe-area-inset-top,0px))]"
+        )}
+      >
         <div className="pointer-events-auto">
           <LanguageSelector />
         </div>
@@ -104,6 +119,7 @@ function BookingResultPageContent() {
   const client = params.client as string;
   const bookingId = params.id as string;
   const paymentState = searchParams.get("payment");
+  const isPreview = searchParams.get("preview") === "1";
   const returnedFromDepositCheckout = paymentState === "success";
   const returnedFromBalanceCheckout = paymentState === "balance-success";
   const manualSubmitted = paymentState === "manual-submitted";
@@ -452,7 +468,7 @@ function BookingResultPageContent() {
 
   if (loading) {
     return (
-      <BookingResultLayout>
+      <BookingResultLayout preview={isPreview}>
         <div className="flex min-h-0 flex-1 items-center justify-center py-16 text-sm text-muted-foreground">
           {t.loadingBooking}
         </div>
@@ -462,7 +478,7 @@ function BookingResultPageContent() {
 
   if (error || !booking) {
     return (
-      <BookingResultLayout>
+      <BookingResultLayout preview={isPreview}>
         <div className="flex min-h-0 flex-1 items-center justify-center py-16 text-sm text-destructive">
           {error ?? t.bookingNotFound}
         </div>
@@ -544,7 +560,7 @@ function BookingResultPageContent() {
       clientHasSubmittedPayment(booking));
 
   return (
-    <BookingResultLayout>
+    <BookingResultLayout preview={isPreview}>
       <div className="flex w-full max-w-md flex-col items-center gap-6 @4xl/client:grid @4xl/client:max-w-5xl @4xl/client:grid-cols-2 @4xl/client:items-start @4xl/client:gap-x-10">
         {requestState ? (
           <div className="flex flex-col items-center gap-3 text-center @4xl/client:col-span-2">

@@ -21,6 +21,10 @@ import { ClientProfile, roleLabel } from "@/components/booking/ClientProfile";
 import { BookingStepBar } from "@/components/booking/BookingStepBar";
 import { StepSettle } from "@/components/booking/wizardMotion";
 import { BookingSummaryPanel } from "@/components/booking/BookingSummaryPanel";
+import {
+  ProfilePreviewBanner,
+  withProfilePreviewParam,
+} from "@/components/booking/ProfilePreviewBanner";
 import { usePublicReviews } from "@/hooks/use-public-reviews";
 import { ManualPaymentStep } from "@/components/booking/ManualPaymentStep";
 import { BookingLoadingState } from "@/components/booking/BookingLoadingState";
@@ -139,7 +143,7 @@ import {
   MinusIcon,
   PlusIcon,
 } from "lucide-react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   Suspense,
   useEffect,
@@ -680,32 +684,6 @@ function resolveStyleVariant(
 
 function formatTimeSlot(slot: TimeSlot): string {
   return `${slot.startTime} – ${slot.endTime}`;
-}
-
-function ProfilePreviewBanner() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  if (searchParams.get("preview") !== "1") return null;
-
-  function handleBack() {
-    if (window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/dashboard/profile");
-    }
-  }
-
-  return (
-    <div className="relative z-30 flex shrink-0 items-center gap-3 border-b border-zinc-900/10 bg-white/75 px-4 py-2.5 backdrop-blur-md dark:border-white/15 dark:bg-zinc-950/75">
-      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={handleBack}>
-        <ChevronLeftIcon />
-        Back
-      </Button>
-      <p className="min-w-0 flex-1 truncate text-sm text-zinc-700 dark:text-zinc-200">
-        Previewing your profile
-      </p>
-    </div>
-  );
 }
 
 function ClientPageLanguageSelector() {
@@ -2109,10 +2087,11 @@ export default function ClientPage() {
           "status" in bookingPayload
             ? bookingPayload.status
             : null;
-        window.location.href =
+        window.location.href = withProfilePreviewParam(
           status === "requested"
             ? `/${client}/bookings/${bookingId}`
-            : `/${client}/bookings/${bookingId}?payment=manual-submitted`;
+            : `/${client}/bookings/${bookingId}?payment=manual-submitted`
+        );
         return;
       }
 
