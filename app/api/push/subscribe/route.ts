@@ -18,7 +18,11 @@ export async function POST(req: NextRequest) {
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
-    if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
+    const isIos = parsed.data.platform === "ios";
+    if (
+      !isIos &&
+      (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY)
+    ) {
       return createResponse(
         { error: "Push notifications are not configured on the server." },
         503

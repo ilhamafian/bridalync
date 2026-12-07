@@ -32,7 +32,7 @@ export type OutstandingClientRow = {
 };
 
 function formatSessionDate(value: string) {
-  return new Date(value).toLocaleDateString(undefined, {
+  return new Date(value).toLocaleDateString("en-MY", {
     weekday: "short",
     day: "numeric",
     month: "short",

@@ -65,6 +65,9 @@ Early development. The app currently includes a calendar date picker as the firs
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Yes (PWA push) | Web Push VAPID public key |
 | `VAPID_PRIVATE_KEY` | Yes (PWA push) | Web Push VAPID private key |
 | `VAPID_SUBJECT` | No | `mailto:` or `https:` contact for VAPID (default `mailto:hello@bridalync.app`) |
+| `APNS_KEY_ID` | Yes (iOS app) | Key ID of the Apple Push Notifications Auth Key (`.p8`) |
+| `APNS_TEAM_ID` | Yes (iOS app) | Apple Developer team that owns the Auth Key |
+| `APNS_PRIVATE_KEY` | Yes (iOS app) | Contents of the AuthKey `.p8` file. Keep the line breaks (a single `\n`-escaped string is fine) |
 | `WHATSAPP_VERIFY_TOKEN` | Yes (WhatsApp) | Verify token entered in the Meta app's WhatsApp webhook config (callback `{APP_URL}/api/whatsapp/webhook`) |
 | `WHATSAPP_APP_SECRET` | No | Meta app secret; when set, `POST` webhooks must carry a valid `X-Hub-Signature-256` |
 | `CRON_SECRET` | Yes (reminders) | Bearer token for `/api/cron/booking-reminders` and `/api/cron/balance-reminders` (Vercel Cron uses this automatically) |
@@ -83,7 +86,7 @@ Bridalync can be installed as a PWA. Freelancers enable notifications under **Se
 - **Booking confirmed** — push when Stripe payment confirms or you approve a manual receipt in Bookings
 - **Upcoming session** — hourly cron (`vercel.json`) notifies for confirmed sessions starting within 24 hours
 
-On iOS, install via Share → **Add to Home Screen**, then open the home-screen app before enabling notifications.
+On iPhone and iPad in Safari, install via Share → **Add to Home Screen**, then open the home-screen app before enabling notifications. The Bridalync iOS app does not use web push. Enable notifications in the app under **Settings → App & notifications**. Delivery uses APNs for the `app.bridalync.stylist` bundle id, with the `APNS_*` variables above. A Xcode debug build registers with the sandbox; TestFlight and the App Store use production.
 
 ### Manual payments (default)
 

@@ -7,6 +7,13 @@ import { IconBell, IconDeviceMobile } from "@tabler/icons-react";
 import { IconBadge, RowText, SettingsFeedback, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isIosShell } from "@/utils/auth/ios-native";
+import {
+  disableIosPush,
+  enableIosPush,
+  refreshIosPushIfGranted,
+  storedIosPushEndpoint,
+} from "@/utils/push/iosPush";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -35,6 +42,8 @@ export function PwaSettingsCard() {
   const [isSupported, setIsSupported] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
+  const [nativeShell, setNativeShell] = useState(false);
+  const [iosEndpoint, setIosEndpoint] = useState<string | null>(null);
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [subscription, setSubscription] = useState<PushSubscription | null>(
@@ -55,9 +64,14 @@ export function PwaSettingsCard() {
       /iPad|iPhone|iPod/.test(navigator.userAgent) &&
       !(window as Window & { MSStream?: unknown }).MSStream;
 
+    const native = isIosShell();
     setIsStandalone(standalone);
     setIsIos(ios);
-    setIsSupported("serviceWorker" in navigator && "PushManager" in window);
+    setNativeShell(native);
+    setIsSupported(
+      native || ("serviceWorker" in navigator && "PushManager" in window)
+    );
+    if (native) setIosEndpoint(storedIosPushEndpoint());
 
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
@@ -67,6 +81,12 @@ export function PwaSettingsCard() {
 
     async function hydrate() {
       try {
+        if (native) {
+          const registration = await refreshIosPushIfGranted();
+          setIosEndpoint(registration?.endpoint ?? null);
+          return;
+        }
+
         const statusRes = await fetch("/api/push/subscribe");
         if (statusRes.ok) {
           const status = (await statusRes.json()) as {
@@ -116,6 +136,10 @@ export function PwaSettingsCard() {
   }
 
   async function handleEnableNotifications() {
+    if (nativeShell) {
+      await handleEnableIosNotifications();
+      return;
+    }
     setError(null);
     setMessage(null);
     setBusy(true);
@@ -187,7 +211,32 @@ export function PwaSettingsCard() {
     }
   }
 
+  async function handleEnableIosNotifications() {
+    setError(null);
+    setMessage(null);
+    setBusy(true);
+
+    try {
+      const registration = await enableIosPush();
+      setIosEndpoint(registration.endpoint);
+      setServerSubscribed(true);
+      setMessage(
+        "Notifications enabled. You’ll get alerts for new and upcoming bookings."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to enable notifications."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleDisableNotifications() {
+    if (nativeShell) {
+      await handleDisableIosNotifications();
+      return;
+    }
     setError(null);
     setMessage(null);
     setBusy(true);
@@ -216,9 +265,30 @@ export function PwaSettingsCard() {
     }
   }
 
-  const notificationsOn = Boolean(subscription) || serverSubscribed;
+  async function handleDisableIosNotifications() {
+    setError(null);
+    setMessage(null);
+    setBusy(true);
 
-  const installDescription = isStandalone ? (
+    try {
+      await disableIosPush(iosEndpoint);
+      setIosEndpoint(null);
+      setServerSubscribed(false);
+      setMessage("Notifications turned off on this device.");
+    } catch {
+      setError("Failed to turn off notifications.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const notificationsOn = nativeShell
+    ? Boolean(iosEndpoint)
+    : Boolean(subscription) || serverSubscribed;
+
+  const installDescription = nativeShell ? (
+    "You're using the Bridalync iOS app."
+  ) : isStandalone ? (
     "You're using the installed app."
   ) : isIos ? (
     <>
@@ -232,13 +302,14 @@ export function PwaSettingsCard() {
     "Use your browser menu to install: Chrome/Edge → Install app, or the install icon in the address bar."
   );
 
-  const notificationsDescription = !isSupported
-    ? `Push notifications aren't supported in this browser.${
-        isIos && !isStandalone
-          ? " Install to your Home Screen first, then open the app and enable notifications."
-          : ""
-      }`
-    : "Get notified when a client books, pays, or has a session coming up in the next 24 hours.";
+  const notificationsDescription =
+    nativeShell || isSupported
+      ? "Get notified when a client books, pays, or has a session coming up in the next 24 hours."
+      : `Push notifications aren't supported in this browser.${
+          isIos && !isStandalone
+            ? " Install to your Home Screen first, then open the app and enable notifications."
+            : ""
+        }`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -247,11 +318,13 @@ export function PwaSettingsCard() {
           <div className="flex items-center gap-3">
             <IconBadge icon={IconDeviceMobile} />
             <RowText title="Bridalync app" description={installDescription} />
-            <Badge variant={isStandalone ? "default" : "secondary"}>
-              {isStandalone ? "Installed" : "Browser"}
+            <Badge
+              variant={nativeShell || isStandalone ? "default" : "secondary"}
+            >
+              {nativeShell ? "iOS app" : isStandalone ? "Installed" : "Browser"}
             </Badge>
           </div>
-          {!isStandalone && deferredPrompt ? (
+          {!nativeShell && !isStandalone && deferredPrompt ? (
             <Button
               type="button"
               size="lg"

@@ -29,7 +29,7 @@ function formatCountdown(date: Date) {
   const days = differenceInCalendarDays(date, startOfToday());
   if (days === 0) return "Today is the last bookable day";
   if (days === 1) return "1 day from today";
-  return `${days.toLocaleString()} days from today`;
+  return `${days.toLocaleString("en-MY")} days from today`;
 }
 
 export function BookingPeriodPage({

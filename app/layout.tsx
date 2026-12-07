@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Cormorant_Garamond, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerNavigation } from "@/components/ServiceWorkerNavigation";
+import { IosPushNavigation } from "@/components/IosPushNavigation";
 import { TimeInputBehavior } from "@/components/TimeInputBehavior";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +67,7 @@ export default function RootLayout({
     >
       <body suppressHydrationWarning className="min-h-dvh font-sans text-foreground">
         <ServiceWorkerNavigation />
+        <IosPushNavigation />
         <TimeInputBehavior />
         {children}
       </body>

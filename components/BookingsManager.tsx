@@ -266,7 +266,7 @@ function formatListDate(value: string | undefined) {
   if (!value) return "No date";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "No date";
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString("en-MY", {
     weekday: "short",
     day: "numeric",
     month: "short",

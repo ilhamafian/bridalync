@@ -8,7 +8,7 @@ export function formatRmShort(amount: number) {
 export function formatPaymentTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString("en-MY", {
     day: "numeric",
     month: "short",
     hour: "2-digit",

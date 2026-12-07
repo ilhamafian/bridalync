@@ -27,6 +27,11 @@ const config: CapacitorConfig = {
   ios: {
     preferredContentMode: "mobile",
   },
+  plugins: {
+    PushNotifications: {
+      presentationOptions: ["badge", "sound", "alert"],
+    },
+  },
   server: serverUrl
     ? {
         url: dashboardUrl(serverUrl),

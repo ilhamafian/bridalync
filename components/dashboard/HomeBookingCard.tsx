@@ -31,7 +31,7 @@ function statusBadgeVariant(
 export function formatScheduleDate(dateValue: string) {
   const date = new Date(dateValue);
   if (Number.isNaN(date.getTime())) return "Date TBD";
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString("en-MY", {
     weekday: "short",
     day: "numeric",
     month: "short",
