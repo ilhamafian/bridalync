@@ -1,6 +1,6 @@
 import {
   IconBell,
-  IconBrandGoogle,
+  IconCalendar,
   IconNavigation,
   IconCalendarQuestion,
   IconCar,
@@ -95,10 +95,10 @@ export const SETTINGS_CATEGORY_META: Record<
     icon: IconNavigation,
   },
   "google-calendar": {
-    label: "Google Calendar",
+    label: "Calendar Sync",
     description:
-      "Sync confirmed bookings to Google Calendar and import events as bookings.",
-    icon: IconBrandGoogle,
+      "Sync confirmed bookings to your calendar and import events as bookings.",
+    icon: IconCalendar,
   },
   theme: {
     label: "Theme",

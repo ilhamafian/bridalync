@@ -1,4 +1,8 @@
-import type { Booking, PersistedBooking } from "@/schemas/bookingSchema";
+import {
+  isCalendarImport,
+  type Booking,
+  type PersistedBooking,
+} from "@/schemas/bookingSchema";
 import { getMoodboardPrefix } from "@/utils/booking/clientInfo";
 import {
   applyPaymentOption,
@@ -30,7 +34,7 @@ export function isClientEditable(booking: {
   source?: Booking["source"];
 }) {
   return (
-    booking.source !== "google_calendar" &&
+    !isCalendarImport(booking.source) &&
     CLIENT_EDITABLE_STATUSES.has(booking.status)
   );
 }

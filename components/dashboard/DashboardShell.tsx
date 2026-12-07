@@ -20,6 +20,7 @@ import { BookingDetailsPage } from "@/components/dashboard/BookingDetailsPage";
 import { BookingFormPage } from "@/components/dashboard/BookingFormPage";
 import { BookingPeriodPage } from "@/components/dashboard/BookingPeriodPage";
 import { useDashboardRefreshVersion } from "@/components/dashboard/DashboardRefresh";
+import { AppleCalendarSync } from "@/components/dashboard/AppleCalendarSync";
 import { DashboardHome } from "@/components/dashboard/DashboardHome";
 import { DashboardPage } from "@/components/dashboard/DashboardPage";
 import { AddHotDatesPage } from "@/components/dashboard/hot-dates/AddHotDatesPage";
@@ -229,6 +230,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       initialApp={data.settings.initialSettings.navigation_app}
     >
     <Fragment key={refreshVersion}>
+      <AppleCalendarSync />
       <Section id="home" active={active}>
         <DashboardHome
           {...data.home}

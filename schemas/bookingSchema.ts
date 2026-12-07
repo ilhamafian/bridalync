@@ -218,8 +218,11 @@ export const bookingSchema = z.object({
   clientDetailsUpdatedAt: z.coerce.date().optional(),
   /** Set when the client cancelled (status becomes `cancelled`). */
   clientCancelledAt: z.coerce.date().optional(),
-  source: z.enum(["bridalync", "google_calendar"]).default("bridalync"),
+  source: z.enum(["bridalync", "google_calendar", "apple_calendar"]).default(
+    "bridalync"
+  ),
   googleEventId: z.string().min(1).optional(),
+  appleEventId: z.string().min(1).optional(),
   paymentChannel: paymentChannelSchema.optional(),
   depositReceiptUrl: z.string().optional(),
   depositVerificationStatus: paymentVerificationStatusSchema.optional(),
@@ -248,6 +251,11 @@ export const bookingSchema = z.object({
 });
 
 export type Booking = z.infer<typeof bookingSchema>;
+
+/** Bookings created from a calendar import, not from a Bridalync checkout. */
+export function isCalendarImport(source: string | null | undefined) {
+  return source === "google_calendar" || source === "apple_calendar";
+}
 
 /** Booking loaded from the database — always has an `_id`. */
 export type PersistedBooking = Booking & { _id: unknown };

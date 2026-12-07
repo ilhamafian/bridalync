@@ -5,6 +5,7 @@ import { ModelBase } from "@/models/ModelBase";
 import {
   bookingContactInputSchema,
   bookingSchema,
+  isCalendarImport,
   type Booking,
 } from "@/schemas/bookingSchema";
 import type { RegionId } from "@/schemas/settingSchema";
@@ -49,10 +50,9 @@ export type CreateBookingInput = Omit<Booking, "_id" | "source"> & {
 
 export async function createBooking(data: CreateBookingInput) {
   const source = data.source ?? "bridalync";
-  const contact =
-    source === "google_calendar"
-      ? data.contact
-      : bookingContactInputSchema.parse(data.contact);
+  const contact = isCalendarImport(source)
+    ? data.contact
+    : bookingContactInputSchema.parse(data.contact);
 
   return bookingModel.create({
     _id: new ObjectId(),

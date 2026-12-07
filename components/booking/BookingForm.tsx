@@ -32,6 +32,7 @@ import {
   BOOKING_REMARKS_MAX_LENGTH,
   CUSTOM_EVENT_DESCRIPTION_MAX_LENGTH,
   CUSTOM_EVENT_NAME_MAX_LENGTH,
+  isCalendarImport,
   MAX_BOOKING_PAX,
   OTHERS_EVENT_ID,
   type Booking,
@@ -527,12 +528,14 @@ export function BookingForm({
 }) {
   const styleTerms = useStyleTerms();
   const editingId = booking?._id ?? null;
-  const isGoogleImport = booking?.source === "google_calendar";
+  const isImported = isCalendarImport(booking?.source);
+  const importedFrom =
+    booking?.source === "apple_calendar" ? "Apple Calendar" : "Google Calendar";
   const [form, setForm] = useState<BookingFormState>(() =>
     booking ? bookingToForm(booking, timeSlots) : emptyForm()
   );
   const creating = !editingId;
-  const isOthers = form.isOthers && !isGoogleImport;
+  const isOthers = form.isOthers && !isImported;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hotDates, setHotDates] = useState<HotDateLookup[]>([]);
@@ -541,7 +544,7 @@ export function BookingForm({
   const isLegacy =
     booking !== null &&
     !booking.dayMode &&
-    !isGoogleImport &&
+    !isImported &&
     booking.packageIds.length > 0 &&
     sameIds(form.packageIds, booking.packageIds);
   const selectedEvent =
@@ -586,7 +589,7 @@ export function BookingForm({
     !isOthers &&
     !isLegacy &&
     selectedEvent !== null &&
-    !isGoogleImport;
+    !isImported;
 
   /** Region pricing applies to new-style bookings only; legacy ones keep their catalog prices. */
   const regionPricing = useMemo(
@@ -608,7 +611,7 @@ export function BookingForm({
   const regionQuote = useRegionQuote(
     venueLocations,
     regionPricing?.prices,
-    regionPricing !== null && !isGoogleImport
+    regionPricing !== null && !isImported
   );
   const hybridVenueRegions = useVenueRegions(venueLocations, hybridEventPricing);
   const regionPriceRm =
@@ -1171,7 +1174,7 @@ export function BookingForm({
   }
 
   function buildPayload() {
-    if (!isGoogleImport && !isLegacy && !selectedEvent && !isOthers) {
+    if (!isImported && !isLegacy && !selectedEvent && !isOthers) {
       return { error: "Choose an event." };
     }
 
@@ -1223,7 +1226,7 @@ export function BookingForm({
     }
 
     const customAddOns: { name: string; price: number }[] = [];
-    if (!isGoogleImport && form.customAddOnsEnabled) {
+    if (!isImported && form.customAddOnsEnabled) {
       if (form.customAddOnRows.length === 0) {
         return { error: "Add a title and price, or turn off Others." };
       }
@@ -1253,7 +1256,7 @@ export function BookingForm({
         return { error: "Each session needs an event." };
       }
       if (
-        !isGoogleImport &&
+        !isImported &&
         !isOthers &&
         chargeBy === "style" &&
         !session.styleId
@@ -1314,7 +1317,7 @@ export function BookingForm({
       }
     }
 
-    if (hybridEventPricing && !isGoogleImport) {
+    if (hybridEventPricing && !isImported) {
       if (hybridQuote?.status === "error") return { error: hybridQuote.error };
       if (hybridQuote?.status !== "ready") {
         return {
@@ -1323,17 +1326,17 @@ export function BookingForm({
       }
     }
 
-    if (!isGoogleImport && travelQuote.status === "loading") {
+    if (!isImported && travelQuote.status === "loading") {
       return { error: "Still calculating the travel fee. Try again in a moment." };
     }
 
-    if (!isGoogleImport && travelQuote.status === "error") {
+    if (!isImported && travelQuote.status === "error") {
       return {
         error: "Couldn't calculate the travel fee. Check the locations and try again.",
       };
     }
 
-    if (regionPricing && !isGoogleImport) {
+    if (regionPricing && !isImported) {
       if (regionQuote.status === "loading") {
         return { error: "Still checking the venue's state. Try again in a moment." };
       }
@@ -1347,7 +1350,7 @@ export function BookingForm({
       }
     }
 
-    if (!isGoogleImport && totalError) {
+    if (!isImported && totalError) {
       return { error: totalError };
     }
 
@@ -1402,7 +1405,7 @@ export function BookingForm({
         })),
         status: creating ? "pending" : form.status,
         remarks: form.remarks.trim(),
-        ...(isGoogleImport
+        ...(isImported
           ? {}
           : {
               packageIds: isOthers ? [] : form.packageIds,
@@ -1592,9 +1595,9 @@ export function BookingForm({
 
         <Separator />
 
-        {isGoogleImport ? (
+        {isImported ? (
           <p className="text-sm text-muted-foreground">
-            This booking was imported from Google Calendar. Add the session
+            This booking was imported from {importedFrom}. Add the session
             location below. Events and invoices are not attached.
           </p>
         ) : (
@@ -1889,7 +1892,7 @@ export function BookingForm({
               key={session.client_key}
               className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3"
             >
-              {isGoogleImport ? (
+              {isImported ? (
                 <>
                   <p className="text-sm font-medium">Session {index + 1}</p>
                   <Field label="Name">
@@ -1914,7 +1917,7 @@ export function BookingForm({
                 : chargeBy === "style" ||
                   styleTerms.kind === "look" ||
                   styleExtrasOffered) &&
-              !isGoogleImport ? (
+              !isImported ? (
                 <Field
                   label={
                     styleOptional ? `${styleTerms.One} (optional)` : styleTerms.One
@@ -2090,7 +2093,7 @@ export function BookingForm({
                       })
                     }
                     hint={
-                      isGoogleImport
+                      isImported
                         ? "Imported events have no location. Search or pin the venue."
                         : undefined
                     }
@@ -2131,7 +2134,7 @@ export function BookingForm({
               </SelectContent>
             </Select>
           </Field>
-          {isGoogleImport ? null : (
+          {isImported ? null : (
             <Field label="Payment">
               <Select
                 value={form.paymentOption}
@@ -2153,7 +2156,7 @@ export function BookingForm({
             </Field>
           )}
         </div>
-        {creating && !isGoogleImport ? (
+        {creating && !isImported ? (
           <p className="-mt-1 text-xs text-muted-foreground">
             The slot is held until the client pays. After creating the booking,
             copy its payment link and send it to them. They pay the deposit or
@@ -2176,7 +2179,7 @@ export function BookingForm({
           </p>
         </Field>
 
-        {isGoogleImport ? null : (
+        {isImported ? null : (
           <>
             <Separator />
 

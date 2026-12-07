@@ -10,6 +10,7 @@ import {
 } from "@/components/booking/BookingForm";
 import { BackButton } from "@/components/dashboard/BackButton";
 import { cn } from "@/lib/utils";
+import { isCalendarImport } from "@/schemas/bookingSchema";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 
 export function BookingFormPage({
@@ -43,7 +44,7 @@ export function BookingFormPage({
   const title =
     mode === "new"
       ? "New booking"
-      : booking?.source === "google_calendar"
+      : isCalendarImport(booking?.source)
         ? "Edit imported booking"
         : "Edit booking";
 

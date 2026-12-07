@@ -61,6 +61,7 @@ import {
   pendingPaymentKind,
   pendingPaymentLabel,
 } from "@/utils/booking/paymentVerification";
+import { isCalendarImport } from "@/schemas/bookingSchema";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 
 function BookingIdRow({ id }: { id: string }) {
@@ -473,9 +474,12 @@ export function BookingDetailsPage({
           </p>
         ) : null}
         <BookingIdRow id={booking._id} />
-        {booking.source === "google_calendar" ? (
+        {isCalendarImport(booking.source) ? (
           <p className="text-xs text-muted-foreground">
-            Imported from Google Calendar
+            Imported from{" "}
+            {booking.source === "apple_calendar"
+              ? "Apple Calendar"
+              : "Google Calendar"}
           </p>
         ) : null}
       </section>

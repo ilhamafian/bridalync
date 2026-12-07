@@ -39,6 +39,7 @@ export type SerializedBooking = {
   status: Booking["status"];
   source?: Booking["source"];
   googleEventId?: string;
+  appleEventId?: string;
   paymentChannel?: Booking["paymentChannel"];
   depositReceiptUrl?: string;
   depositVerificationStatus?: Booking["depositVerificationStatus"];
@@ -93,6 +94,7 @@ export function serializeBooking(
     status: booking.status,
     source: booking.source ?? "bridalync",
     googleEventId: booking.googleEventId,
+    appleEventId: booking.appleEventId,
     paymentChannel: booking.paymentChannel,
     depositReceiptUrl: booking.depositReceiptUrl,
     depositVerificationStatus: booking.depositVerificationStatus,

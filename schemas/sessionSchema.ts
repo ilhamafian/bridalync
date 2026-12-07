@@ -17,7 +17,7 @@ export const sessionSchema = z.object({
     slot_count: z.number().int().min(1).optional(),
     /** HH:mm the client must be ready by; required on public bookings, missing on older/imported ones. */
     ready_by: timeOfDaySchema.optional(),
-    /** Optional for Google Calendar imports; stylists add it later from the dashboard. */
+    /** Optional for calendar imports; stylists add it later from the dashboard. */
     location: addressSchema.optional(),
     /**
      * Client comes to the stylist's saved place. The server stores that address

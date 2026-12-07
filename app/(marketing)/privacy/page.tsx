@@ -61,6 +61,13 @@ export default function PrivacyPolicyPage() {
             write back to Google Calendar.
           </li>
           <li>
+            <strong>Apple Calendar information</strong> — if you connect Apple
+            Calendar in the iOS app, confirmed bookings are written to the
+            calendar on that device. Event titles and times you choose to
+            import are sent to Bridalync and stored as bookings. The rest of
+            your calendar stays on the device.
+          </li>
+          <li>
             <strong>Booking and client information</strong> — details needed to
             create and manage bookings (for example client name, contact
             details, event dates, locations, and package selections).
@@ -86,6 +93,7 @@ export default function PrivacyPolicyPage() {
           <li>Create and manage your Bridalync account</li>
           <li>Authenticate you, including via Google Sign-In or Apple Sign-In when you choose them</li>
           <li>Import selected Google Calendar events as bookings when you request it</li>
+          <li>Import selected Apple Calendar events as bookings when you request it in the iOS app</li>
           <li>Provide booking, scheduling, invoicing, and related features</li>
           <li>Process payments and verify payment receipts</li>
           <li>Send transactional emails (verification codes, booking updates, reminders)</li>

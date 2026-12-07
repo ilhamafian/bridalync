@@ -21,6 +21,7 @@ import {
   isMoodboardPdfUrl,
 } from "@/utils/booking/clientInfo";
 import { formatRm } from "@/utils/booking/pricing";
+import { isCalendarImport } from "@/schemas/bookingSchema";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import { GOOGLE_IMPORT_CONTACT_EMAIL } from "@/utils/google/calendar";
 import { isNavigableLocation } from "@/utils/maps";
@@ -357,7 +358,7 @@ export function BookingPaymentSection({
     <GlassCard className={className}>
       <div className="flex items-center justify-between gap-3">
         <SectionLabel>Payment</SectionLabel>
-        {booking.source !== "google_calendar" &&
+        {!isCalendarImport(booking.source) &&
         (booking.status === "confirmed" || booking.status === "completed") ? (
           <InvoiceDownloadButton
             bookingId={booking._id}
@@ -366,7 +367,7 @@ export function BookingPaymentSection({
           />
         ) : null}
       </div>
-      {booking.source === "google_calendar" ? (
+      {isCalendarImport(booking.source) ? (
         <p className="mt-0.5 text-muted-foreground">
           Imported bookings have no Bridalync invoice.
         </p>

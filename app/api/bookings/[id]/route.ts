@@ -9,6 +9,7 @@ import {
 } from "@/utils/bookings";
 import {
   dashboardBookingUpdateSchema,
+  isCalendarImport,
   rescheduleSessionSchema,
   updateBookingStatusSchema,
   type Booking,
@@ -173,10 +174,10 @@ export async function PATCH(
         );
       }
       const packageIds = data.packageIds ?? existing.packageIds;
-      const isGoogleImportWithoutPackages =
-        existing.source === "google_calendar" && packageIds.length === 0;
+      const isCalendarImportWithoutPackages =
+        isCalendarImport(existing.source) && packageIds.length === 0;
       const needsQuotation =
-        !isGoogleImportWithoutPackages &&
+        !isCalendarImportWithoutPackages &&
         (data.packageIds !== undefined ||
           data.addOns !== undefined ||
           data.sessions !== undefined ||
@@ -260,7 +261,7 @@ export async function PATCH(
         );
       }
 
-      if (isGoogleImportWithoutPackages && data.sessions) {
+      if (isCalendarImportWithoutPackages && data.sessions) {
         const walkInLocation = data.sessions.some((session) => session.walk_in)
           ? (await new SettingModel().findSettingsByUserId(userId))?.travel
               .location

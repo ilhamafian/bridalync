@@ -5,5 +5,6 @@ class BridalyncViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativeAuthPlugin())
         bridge?.registerPluginInstance(NativePushPlugin())
+        bridge?.registerPluginInstance(NativeCalendarPlugin())
     }
 }

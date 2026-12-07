@@ -282,7 +282,12 @@ export async function syncBookingToGoogleCalendar(bookingId: string) {
     | PersistedBooking
     | null;
   if (!booking?.freelancerUserId) return;
-  if (booking.source === "google_calendar") return;
+  if (
+    booking.source === "google_calendar" ||
+    booking.source === "apple_calendar"
+  ) {
+    return;
+  }
 
   const id = String(booking._id);
   const wanted = SYNCED_STATUSES.has(booking.status)
@@ -329,7 +334,7 @@ export async function syncUpcomingBookingsToGoogleCalendar(
   const bookings = await bookingModel.find({
     freelancerUserId,
     status: { $in: [...SYNCED_STATUSES] },
-    source: { $ne: "google_calendar" },
+    source: { $nin: ["google_calendar", "apple_calendar"] },
     "sessions.date": { $gte: today },
   });
   for (const booking of bookings) {

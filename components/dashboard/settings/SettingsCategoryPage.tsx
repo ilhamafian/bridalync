@@ -9,7 +9,7 @@ import { ClientInfoSettings } from "@/components/dashboard/settings/ClientInfoSe
 import { getSettingsCategoryMeta } from "@/components/dashboard/settings/categories";
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
 import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
-import { GoogleCalendarImport } from "@/components/dashboard/settings/GoogleCalendarImport";
+import { CalendarSyncSettings } from "@/components/dashboard/settings/CalendarSyncSettings";
 import { NavigationSettings } from "@/components/dashboard/settings/NavigationSettings";
 import { ResetPasswordSettings } from "@/components/dashboard/settings/ResetPasswordSettings";
 import { SettingsMenu } from "@/components/dashboard/settings/SettingsPage";
@@ -110,7 +110,7 @@ export function SettingsCategoryPage({
               onTravelChange={setTravel}
               onPaymentMethodChange={setPaymentMethod}
             />
-            {category === "google-calendar" ? <GoogleCalendarImport /> : null}
+            {category === "google-calendar" ? <CalendarSyncSettings /> : null}
           </Suspense>
           {category === "navigation" ? <NavigationSettings /> : null}
           {category === "theme" ? <ThemeSettings /> : null}

@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { Booking } from "@/schemas/bookingSchema";
+import { isCalendarImport, type Booking } from "@/schemas/bookingSchema";
 import {
   formatRm,
   getEarliestSessionDate,
@@ -601,11 +601,14 @@ export function BookingsManager({
                         {booking.source === "google_calendar" ? (
                           <Badge variant="outline">Google import</Badge>
                         ) : null}
+                        {booking.source === "apple_calendar" ? (
+                          <Badge variant="outline">Apple import</Badge>
+                        ) : null}
                         {paidLabel &&
                         booking.status !== "cancelled" &&
                         booking.status !== "failed" &&
                         booking.status !== "enquiry" &&
-                        booking.source !== "google_calendar" ? (
+                        !isCalendarImport(booking.source) ? (
                           <Badge variant="outline">{paidLabel}</Badge>
                         ) : null}
                         {booking.paymentChannel === "manual_transfer" &&

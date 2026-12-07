@@ -18,6 +18,7 @@
 		7A1F0A022FED79650016851F /* NativeAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1F0A012FED79650016851F /* NativeAuthPlugin.swift */; };
 		7A1F0A042FED79650016851F /* BridalyncViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1F0A032FED79650016851F /* BridalyncViewController.swift */; };
 		7A1F0A072FED79650016851F /* NativePushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1F0A062FED79650016851F /* NativePushPlugin.swift */; };
+		7A1F0A0A2FED796500168520 /* NativeCalendarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1F0A092FED796500168520 /* NativeCalendarPlugin.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -35,6 +36,7 @@
 		7A1F0A032FED79650016851F /* BridalyncViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridalyncViewController.swift; sourceTree = "<group>"; };
 		7A1F0A052FED79650016851F /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		7A1F0A062FED79650016851F /* NativePushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePushPlugin.swift; sourceTree = "<group>"; };
+		7A1F0A092FED796500168520 /* NativeCalendarPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCalendarPlugin.swift; sourceTree = "<group>"; };
 		7A1F0A082FED79650016851F /* AppRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppRelease.entitlements; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -76,6 +78,7 @@
 				7A1F0A032FED79650016851F /* BridalyncViewController.swift */,
 				7A1F0A012FED79650016851F /* NativeAuthPlugin.swift */,
 				7A1F0A062FED79650016851F /* NativePushPlugin.swift */,
+				7A1F0A092FED796500168520 /* NativeCalendarPlugin.swift */,
 				7A1F0A052FED79650016851F /* App.entitlements */,
 				7A1F0A082FED79650016851F /* AppRelease.entitlements */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -175,6 +178,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				7A1F0A022FED79650016851F /* NativeAuthPlugin.swift in Sources */,
 				7A1F0A072FED79650016851F /* NativePushPlugin.swift in Sources */,
+				7A1F0A0A2FED796500168520 /* NativeCalendarPlugin.swift in Sources */,
 				7A1F0A042FED79650016851F /* BridalyncViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
