@@ -188,6 +188,30 @@ export function getOutstandingThisMonth(
   };
 }
 
+const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/** `yyyy-MM` → the first instant of that month, or null when the key is invalid. */
+export function parseMonthKey(key: string): Date | null {
+  const match = MONTH_KEY.exec(key);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const start = new Date(year, monthIndex, 1);
+  if (start.getFullYear() !== year || start.getMonth() !== monthIndex) return null;
+  return start;
+}
+
+/** Payments received during that calendar month, oldest first. */
+export function getPaymentsInMonth(
+  payments: PaymentRecord[],
+  monthStart: Date
+): PaymentRecord[] {
+  const { start, end } = getMonthRange(monthStart);
+  return payments
+    .filter((payment) => inRange(payment.at, start, end))
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+}
+
 /** Current month first, then the `count - 1` months before it. */
 export function getMonthlyReports(
   payments: PaymentRecord[],
@@ -198,14 +222,13 @@ export function getMonthlyReports(
 
   for (let offset = 0; offset < count; offset += 1) {
     const monthStart = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-    const { start, end } = getMonthRange(monthStart);
+    const { end } = getMonthRange(monthStart);
     const daysInMonth = end.getDate();
     const plottedDays = offset === 0 ? now.getDate() : daysInMonth;
     const dailyRm = Array.from({ length: plottedDays }, () => 0);
     let paymentCount = 0;
 
-    for (const payment of payments) {
-      if (!inRange(payment.at, start, end)) continue;
+    for (const payment of getPaymentsInMonth(payments, monthStart)) {
       const day = new Date(payment.at).getDate();
       if (day > plottedDays) continue;
       dailyRm[day - 1] += payment.amountRm;

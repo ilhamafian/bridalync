@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { FilterPills } from "@/components/dashboard/FilterPills";
 import { RevenueLineChart } from "@/components/dashboard/payments/RevenueLineChart";
+import { StatementDownloadButton } from "@/components/dashboard/payments/StatementDownloadButton";
 import { formatRmShort } from "@/components/dashboard/payments/format";
 import { cn } from "@/lib/utils";
 import type { MonthlyReport } from "@/utils/payments";
@@ -25,15 +26,20 @@ export function ReportsOverview({ reports }: { reports: MonthlyReport[] }) {
         onChange={setSelectedKey}
       />
       <GlassCard className={cn("flex flex-col gap-3 p-4")}>
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Revenue</p>
-          <p className="text-xs text-muted-foreground">
-            {report.paymentCount} payment{report.paymentCount === 1 ? "" : "s"}
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm text-muted-foreground">Revenue</p>
+            <p className="text-2xl font-semibold tabular-nums">
+              {formatRmShort(report.totalRm)}
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <StatementDownloadButton monthKey={report.key} />
+            <p className="text-xs text-muted-foreground">
+              {report.paymentCount} payment{report.paymentCount === 1 ? "" : "s"}
+            </p>
+          </div>
         </div>
-        <p className="-mt-2 text-2xl font-semibold tabular-nums">
-          {formatRmShort(report.totalRm)}
-        </p>
         <RevenueLineChart
           dailyRm={report.dailyRm}
           daysInMonth={report.daysInMonth}
