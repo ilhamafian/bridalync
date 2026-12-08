@@ -13,12 +13,10 @@ Bundle id stays `app.bridalync.stylist`. Sign in with Apple, calendar purpose st
 - [x] Set `ITSAppUsesNonExemptEncryption` to `false` in `Info.plist`. The app uses HTTPS and SHA-256 for the Apple sign-in nonce.
 - [x] Decide device coverage. iPhone is portrait only. iPad stays portrait and landscape.
 - [x] Sync the production origin, then archive that build:
-
   ```bash
   export CAPACITOR_SERVER_URL=https://bridalync.app
   npx cap sync ios
   ```
-
   Synced on this Mac. The baked URL is `https://bridalync.app/dashboard` and cleartext is off. Do not sync to `localhost`, a LAN IP, or no URL before you Archive. The fallback page in `mobile/index.html` tells the reviewer to run sync.
 - [x] Bump `CURRENT_PROJECT_VERSION` in the Xcode project. First upload stays at build `1` (version `1.0`). The next upload of this version needs a higher build number, such as `2`.
 - [ ] Confirm Sign in with Apple is enabled on the App ID for the distribution profile.
@@ -50,4 +48,4 @@ Use the archive build, not a debug build pointed at your Mac.
 
 ## Leave out of this app
 
-- [ ] Do not sell or link a Bridalync software subscription inside the app. Client payments through Stripe for in-person bridal work can stay as they are.
+- [x] Do not sell or link a Bridalync software subscription inside the app. Client payments through Stripe for in-person bridal work can stay as they are.
