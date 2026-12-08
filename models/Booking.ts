@@ -40,6 +40,31 @@ class BookingModel extends ModelBase<Booking> {
     );
     return result.modifiedCount > 0;
   }
+
+  /**
+   * `$set` validated fields and `$unset` the rest. A key in both is kept in `$set`.
+   * MongoDB rejects an update that lists the same path in both operators.
+   */
+  async updateSetUnset(
+    id: string,
+    updateData: Partial<Booking>,
+    unset: string[],
+    schema: ZodSchema<Partial<Booking>>
+  ) {
+    const validated = schema.parse(updateData) as Record<string, unknown>;
+    const update: {
+      $set: Record<string, unknown>;
+      $unset?: Record<string, "">;
+    } = { $set: { ...validated, updated_at: new Date() } };
+    const unsetDoc: Record<string, ""> = {};
+    for (const key of unset) {
+      if (validated[key] !== undefined) continue;
+      unsetDoc[key] = "";
+    }
+    if (Object.keys(unsetDoc).length > 0) update.$unset = unsetDoc;
+    const collection = await this.getCollection();
+    return collection.updateOne(this.buildIdFilter(id), update);
+  }
 }
 
 export const bookingModel = new BookingModel();

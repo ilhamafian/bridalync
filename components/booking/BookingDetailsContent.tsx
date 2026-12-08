@@ -21,6 +21,10 @@ import {
   isMoodboardPdfUrl,
 } from "@/utils/booking/clientInfo";
 import { formatRm } from "@/utils/booking/pricing";
+import {
+  formatImportedPaymentDate,
+  hasRecordedImportedPayment,
+} from "@/utils/booking/importedPayment";
 import { isCalendarImport } from "@/schemas/bookingSchema";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import { GOOGLE_IMPORT_CONTACT_EMAIL } from "@/utils/google/calendar";
@@ -354,12 +358,17 @@ export function BookingPaymentSection({
   booking: SerializedBooking;
   className?: string;
 }) {
+  const imported = isCalendarImport(booking.source);
+  const recorded = hasRecordedImportedPayment(booking);
+  const showInvoice =
+    (booking.status === "confirmed" || booking.status === "completed") &&
+    (!imported || recorded);
+
   return (
     <GlassCard className={className}>
       <div className="flex items-center justify-between gap-3">
         <SectionLabel>Payment</SectionLabel>
-        {!isCalendarImport(booking.source) &&
-        (booking.status === "confirmed" || booking.status === "completed") ? (
+        {showInvoice ? (
           <InvoiceDownloadButton
             bookingId={booking._id}
             label="Invoice"
@@ -367,14 +376,68 @@ export function BookingPaymentSection({
           />
         ) : null}
       </div>
-      {isCalendarImport(booking.source) ? (
-        <p className="mt-0.5 text-muted-foreground">
-          Imported bookings have no Bridalync invoice.
-        </p>
+      {imported ? (
+        recorded ? (
+          <ImportedPaymentSummary booking={booking} />
+        ) : (
+          <p className="mt-0.5 text-muted-foreground">
+            No payment recorded yet. Edit this booking to add the amount and
+            the date it was paid.
+          </p>
+        )
       ) : (
         <PriceBreakdown booking={booking} />
       )}
     </GlassCard>
+  );
+}
+
+function ImportedPaymentSummary({ booking }: { booking: SerializedBooking }) {
+  const { invoice } = booking;
+  const balancePaidRm = booking.balancePaidRm ?? 0;
+  const depositRm =
+    balancePaidRm > 0
+      ? invoice.totalRm - balancePaidRm
+      : invoice.depositRm;
+  const paidOn = formatImportedPaymentDate(booking.depositPaidAt);
+  const balanceOn = formatImportedPaymentDate(booking.balancePaidAt);
+  const settledDeposit = balancePaidRm > 0;
+  const depositOutstanding =
+    booking.paymentOption === "deposit" && invoice.balanceRm > 0;
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <PriceRow label="Total" amountRm={invoice.totalRm} emphasis />
+      {settledDeposit ? (
+        <>
+          <PriceRow
+            label="Deposit"
+            detail={paidOn ? `Paid ${paidOn}` : undefined}
+            amountRm={depositRm}
+          />
+          <PriceRow
+            label="Balance"
+            detail={balanceOn ? `Paid ${balanceOn}` : undefined}
+            amountRm={balancePaidRm}
+          />
+        </>
+      ) : depositOutstanding && invoice.depositRm > 0 ? (
+        <>
+          <PriceRow
+            label="Deposit"
+            detail={paidOn ? `Paid ${paidOn}` : undefined}
+            amountRm={invoice.depositRm}
+          />
+          <PriceRow label="Balance remaining" amountRm={invoice.balanceRm} />
+        </>
+      ) : invoice.depositRm > 0 ? (
+        <p className="text-muted-foreground">
+          {paidOn ? `Paid in full on ${paidOn}` : "Paid in full"}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">Nothing paid yet</p>
+      )}
+    </div>
   );
 }
 

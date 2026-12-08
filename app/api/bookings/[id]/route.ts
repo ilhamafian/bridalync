@@ -30,6 +30,10 @@ import {
 } from "@/utils/booking/createBooking";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
 import { normalizeSessionDate } from "@/utils/booking/availability";
+import {
+  buildImportedPayment,
+  importedInvoiceLabel,
+} from "@/utils/booking/importedPayment";
 import { GOOGLE_IMPORT_PACKAGE_ID } from "@/utils/google/calendar";
 import { toClientFacingBooking } from "@/utils/booking/publicClientBooking";
 
@@ -341,7 +345,31 @@ export async function PATCH(
         };
       }
 
-      const updated = await updateDashboardBooking(id, updatePayload);
+      const unset: (keyof Booking)[] = [];
+      if (isCalendarImport(existing.source) && data.importedPayment) {
+        const sessions = updatePayload.sessions ?? existing.sessions;
+        const built = buildImportedPayment(
+          data.importedPayment,
+          importedInvoiceLabel(sessions, data.contact?.name ?? existing.packageNames)
+        );
+        if (!built.ok) {
+          return createResponse({ error: built.error }, 400);
+        }
+        updatePayload.invoice = built.payment.invoice;
+        updatePayload.paymentOption = built.payment.paymentOption;
+        if (built.payment.depositPaidAt) {
+          updatePayload.depositPaidAt = built.payment.depositPaidAt;
+        }
+        if (built.payment.balancePaidAt) {
+          updatePayload.balancePaidAt = built.payment.balancePaidAt;
+        }
+        if (built.payment.balancePaidRm != null) {
+          updatePayload.balancePaidRm = built.payment.balancePaidRm;
+        }
+        unset.push(...built.payment.unset);
+      }
+
+      const updated = await updateDashboardBooking(id, updatePayload, { unset });
       if (!updated) {
         return createResponse({ error: "Booking not found" }, 404);
       }

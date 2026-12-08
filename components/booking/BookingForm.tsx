@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ImportedPaymentFields } from "@/components/booking/ImportedPaymentFields";
 import { DepositField } from "@/components/catalog/DepositField";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
@@ -81,6 +82,13 @@ import {
   resolveEffectivePrice,
   type HotDateLookup,
 } from "@/utils/booking/hotDates";
+import {
+  emptyImportedPaymentForm,
+  hasRecordedImportedPayment,
+  importedPaymentFromBooking,
+  importedPaymentFromForm,
+  type ImportedPaymentForm,
+} from "@/utils/booking/importedPayment";
 import { getMorningCallCharge } from "@/utils/booking/morningCall";
 import { getStyleExtraRm, hasStyleExtras } from "@/utils/booking/styleExtras";
 import {
@@ -259,6 +267,8 @@ type BookingFormState = {
   remarks: string;
   /** Edited (discounted) total as typed; null = use the full price. */
   totalRm: string | null;
+  /** Calendar imports: payment recorded outside Bridalync. */
+  importedPayment: ImportedPaymentForm;
 };
 
 const UNPAID_STATUS_LABELS: Partial<Record<DashboardStatus, string>> = {
@@ -417,6 +427,7 @@ function emptyForm(): BookingFormState {
     paymentOption: "deposit",
     remarks: "",
     totalRm: null,
+    importedPayment: emptyImportedPaymentForm(),
   };
 }
 
@@ -484,6 +495,7 @@ function bookingToForm(
     totalRm: booking.invoice.breakdown?.discountRm
       ? String(booking.invoice.totalRm)
       : null,
+    importedPayment: importedPaymentFromBooking(booking),
   };
 }
 
@@ -1373,6 +1385,16 @@ export function BookingForm({
       return { error: "Add a name for each person." };
     }
 
+    const importedPayment = isImported
+      ? importedPaymentFromForm(
+          form.importedPayment,
+          booking != null && hasRecordedImportedPayment(booking)
+        )
+      : {};
+    if ("error" in importedPayment && importedPayment.error) {
+      return { error: importedPayment.error };
+    }
+
     return {
       payload: {
         contact: {
@@ -1406,7 +1428,9 @@ export function BookingForm({
         status: creating ? "pending" : form.status,
         remarks: form.remarks.trim(),
         ...(isImported
-          ? {}
+          ? "payment" in importedPayment && importedPayment.payment
+            ? { importedPayment: importedPayment.payment }
+            : {}
           : {
               packageIds: isOthers ? [] : form.packageIds,
               customEvent: othersEvent,
@@ -1598,7 +1622,8 @@ export function BookingForm({
         {isImported ? (
           <p className="text-sm text-muted-foreground">
             This booking was imported from {importedFrom}. Add the session
-            location below. Events and invoices are not attached.
+            location below, and record the payment so it shows on Payments and
+            the invoice.
           </p>
         ) : (
           <>
@@ -2162,6 +2187,21 @@ export function BookingForm({
             copy its payment link and send it to them. They pay the deposit or
             the full amount, whichever you choose here.
           </p>
+        ) : null}
+
+        {isImported ? (
+          <>
+            <Separator />
+            <ImportedPaymentFields
+              value={form.importedPayment}
+              onChange={(patch) =>
+                setForm((current) => ({
+                  ...current,
+                  importedPayment: { ...current.importedPayment, ...patch },
+                }))
+              }
+            />
+          </>
         ) : null}
 
         <Field label="Remarks (optional)">

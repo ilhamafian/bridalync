@@ -405,15 +405,24 @@ const bookingDashboardFieldsSchema = bookingSchema.pick({
   paymentOption: true,
   status: true,
   remarks: true,
+  depositPaidAt: true,
+  balancePaidAt: true,
+  balancePaidRm: true,
 });
 
 export async function updateDashboardBooking(
   id: string,
-  data: Partial<Booking>
+  data: Partial<Booking>,
+  options?: { unset?: (keyof Booking)[] }
 ) {
   if (!ObjectId.isValid(id)) return null;
 
-  await bookingModel.update(id, data, bookingDashboardFieldsSchema.partial());
+  await bookingModel.updateSetUnset(
+    id,
+    data,
+    options?.unset ?? [],
+    bookingDashboardFieldsSchema.partial()
+  );
   scheduleBookingCalendarSync(id);
   return getBookingById(id);
 }

@@ -513,11 +513,29 @@ export const manualBookingInputSchema = manualBookingInputObjectSchema.superRefi
 
 export type ManualBookingInput = z.infer<typeof manualBookingInputSchema>;
 
+/** Payment recorded on a calendar import. Amounts are whole ringgit; dates are `YYYY-MM-DD`. */
+export const importedPaymentInputSchema = z.object({
+  status: z.enum(["unpaid", "deposit", "full"]),
+  totalRm: z.number().min(0),
+  /** Deposit received. Required when `status` is `deposit`. */
+  paidRm: z.number().min(0).optional(),
+  /** Calendar day the deposit or full amount was received. */
+  paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** The remainder of a deposit was received as well. */
+  balancePaid: z.boolean().optional(),
+  /** Calendar day that remainder was received. */
+  balancePaidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export type ImportedPaymentInput = z.infer<typeof importedPaymentInputSchema>;
+
 export const dashboardBookingUpdateSchema = manualBookingInputObjectSchema
   .partial()
   .extend({
     contact: bookingContactInputSchema.optional(),
     sessions: z.array(bookingSessionInputSchema).min(1).optional(),
+    /** Calendar imports only. Ignored on other bookings. */
+    importedPayment: importedPaymentInputSchema.optional(),
   })
   .superRefine((value, ctx) => {
     // Only check party shape when the patch touches pax/party (contact may be omitted).
