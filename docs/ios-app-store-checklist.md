@@ -9,7 +9,7 @@ Bundle id stays `app.bridalync.stylist`. Sign in with Apple, calendar purpose st
 - [x] Add `NSCameraUsageDescription` to `ios/App/App/Info.plist`. The dashboard uploads images (profile photo, logo, payment QR, portfolio). Choosing **Take Photo** crashes the app when this key is missing. Say what the photo is for.
 - [x] Add `NSPhotoLibraryUsageDescription` to the same plist, with the same kind of reason.
 - [x] Add **Delete account** in Settings. Confirm before deleting, then delete the user and their personal data on the server. If invoices or booking records must stay for tax or disputes, say on that screen what is kept and for how long. Email-us-to-delete is not enough.
-- [ ] Add `PrivacyInfo.xcprivacy` on the app target. `NativeCalendarPlugin` uses `UserDefaults`. Declare `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`, and set tracking to false.
+- [x] Add `PrivacyInfo.xcprivacy` on the app target. `NativeCalendarPlugin` uses `UserDefaults`. Declare `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`, and set tracking to false.
 - [ ] Set `ITSAppUsesNonExemptEncryption` to `false` in `Info.plist`. The app uses HTTPS and SHA-256 for the Apple sign-in nonce.
 - [ ] Decide device coverage. The target is iPhone and iPad, and iPhone includes landscape. Either make the dashboard usable on iPad and in landscape, or ship iPhone-only and lock portrait.
 - [ ] Sync the production origin, then archive that build:
