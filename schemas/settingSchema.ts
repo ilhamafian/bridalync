@@ -39,8 +39,16 @@ export const travelSettingSchema = z.object({
   /** Missing = distance. */
   mode: travelModeSchema.optional(),
   rate_per_km: z.number(),
-  /** Replaces `rate_per_km` for the whole trip beyond `LONG_DISTANCE_THRESHOLD_KM`; unset = same rate. */
+  /**
+   * Replaces `rate_per_km` for the whole trip once the one-way distance is
+   * over `long_distance_threshold_km`. Unset = same rate.
+   */
   long_distance_rate_per_km: z.number().min(0).optional(),
+  /**
+   * One-way kilometres after which `long_distance_rate_per_km` applies.
+   * Missing = 100 (`LONG_DISTANCE_THRESHOLD_KM`).
+   */
+  long_distance_threshold_km: z.number().int().min(1).max(100_000).optional(),
   /** Base for distance and hybrid; By state keeps whatever is stored. */
   location: addressSchema,
   /**

@@ -147,6 +147,8 @@ export type BookingFormTravel =
       baseLocation: Address;
       ratePerKm: number;
       longDistanceRatePerKm?: number;
+      /** One-way km. Missing = 100. */
+      longDistanceThresholdKm?: number;
     }
   /** One price per region, folded into the booking price. */
   | { kind: "region_fixed"; prices: RegionPrices; baseLocation: Address }
@@ -162,6 +164,8 @@ export type BookingFormTravel =
       baseRegion: RegionId;
       ratePerKm: number;
       longDistanceRatePerKm?: number;
+      /** One-way km. Missing = 100. */
+      longDistanceThresholdKm?: number;
     };
 
 export type BookingFormCatalog = {
@@ -796,6 +800,7 @@ export function BookingForm({
         timeSlots,
         ratePerKm: distanceTravel.ratePerKm,
         longDistanceRatePerKm: distanceTravel.longDistanceRatePerKm,
+        longDistanceThresholdKm: distanceTravel.longDistanceThresholdKm,
         distanceKmBySessionKey,
       })
     );

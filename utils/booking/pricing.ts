@@ -99,6 +99,8 @@ export type DistanceTravelQuotationInput = {
   enabled: boolean;
   ratePerKm: number;
   longDistanceRatePerKm?: number;
+  /** One-way km. Missing = 100. */
+  longDistanceThresholdKm?: number;
   timeSlots: TimeSlot[];
   sessions: Pick<SessionForm, "client_key" | "date" | "time_slot" | "location">[];
   distanceKmBySessionKey: Record<string, number | undefined>;
@@ -590,6 +592,7 @@ export function calculateBookingQuotation(
           timeSlots: travel.timeSlots,
           ratePerKm: travel.ratePerKm,
           longDistanceRatePerKm: travel.longDistanceRatePerKm,
+          longDistanceThresholdKm: travel.longDistanceThresholdKm,
           distanceKmBySessionKey: travel.distanceKmBySessionKey,
         })
       : 0;

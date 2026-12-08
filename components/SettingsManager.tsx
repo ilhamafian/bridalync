@@ -74,6 +74,7 @@ export type SettingsItem = {
     mode?: TravelMode;
     rate_per_km: number;
     long_distance_rate_per_km?: number;
+    long_distance_threshold_km?: number;
     location: Address;
     region_mode?: TravelRegionMode;
     region_prices?: RegionPrices;

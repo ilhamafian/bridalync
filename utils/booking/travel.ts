@@ -83,23 +83,35 @@ function roundUpTravelFeeRm(amount: number): number {
   return Math.ceil(amount * 10) / 10;
 }
 
-/** One-way distance above which `longDistanceRatePerKm` applies to the whole trip. */
+/** Default one-way distance above which `longDistanceRatePerKm` applies to the whole trip. */
 export const LONG_DISTANCE_THRESHOLD_KM = 100;
+
+/** Stored threshold, or 100 km when the stylist hasn't set one. */
+export function getLongDistanceThresholdKm(thresholdKm?: number) {
+  return thresholdKm != null &&
+    Number.isFinite(thresholdKm) &&
+    thresholdKm > 0
+    ? thresholdKm
+    : LONG_DISTANCE_THRESHOLD_KM;
+}
 
 export type CalculateTravelFeeInput = {
   sessions: TravelSessionInput[];
   timeSlots: TimeSlot[];
   ratePerKm: number;
   longDistanceRatePerKm?: number;
+  /** One-way km. Missing = `LONG_DISTANCE_THRESHOLD_KM`. */
+  longDistanceThresholdKm?: number;
   distanceKmBySessionKey: Record<string, number | undefined>;
 };
 
 export function getTravelRatePerKm(
   distanceKm: number,
   ratePerKm: number,
-  longDistanceRatePerKm?: number
+  longDistanceRatePerKm?: number,
+  longDistanceThresholdKm?: number
 ) {
-  return distanceKm > LONG_DISTANCE_THRESHOLD_KM &&
+  return distanceKm > getLongDistanceThresholdKm(longDistanceThresholdKm) &&
     longDistanceRatePerKm != null
     ? longDistanceRatePerKm
     : ratePerKm;
@@ -124,7 +136,8 @@ export function calculateTravelFeeRm(input: CalculateTravelFeeInput): number {
       getTravelRatePerKm(
         distanceKm,
         input.ratePerKm,
-        input.longDistanceRatePerKm
+        input.longDistanceRatePerKm,
+        input.longDistanceThresholdKm
       );
   }
 

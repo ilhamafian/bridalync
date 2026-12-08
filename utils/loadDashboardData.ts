@@ -81,6 +81,7 @@ function toBookingFormTravel(
         baseLocation: travel.location,
         ratePerKm: travel.rate_per_km,
         longDistanceRatePerKm: travel.long_distance_rate_per_km,
+        longDistanceThresholdKm: travel.long_distance_threshold_km,
       };
     case "region_fixed":
       return {
@@ -98,6 +99,7 @@ function toBookingFormTravel(
           baseLocation: travel.location,
           ratePerKm: travel.rate_per_km,
           longDistanceRatePerKm: travel.long_distance_rate_per_km,
+          longDistanceThresholdKm: travel.long_distance_threshold_km,
         };
       }
       return {
@@ -107,6 +109,7 @@ function toBookingFormTravel(
         baseRegion: travel.base_region,
         ratePerKm: travel.rate_per_km,
         longDistanceRatePerKm: travel.long_distance_rate_per_km,
+        longDistanceThresholdKm: travel.long_distance_threshold_km,
       };
   }
 }
