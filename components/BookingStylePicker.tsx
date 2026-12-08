@@ -41,8 +41,13 @@ const CARD_GAP_PX = 12
 const selectedCardClassName =
   "bg-rose-800 text-white ring-2 ring-rose-800 hover:bg-rose-800/90 hover:text-white"
 
-/** Move a horizontal strip without letting iOS scroll the wizard behind it. */
-function scrollTrackLeft(track: HTMLElement, left: number) {
+type ParentScrollSnapshot = {
+  locked: { el: Element; top: number }[]
+  doc: Element | null
+  docTop: number
+}
+
+function parentScrollTops(track: HTMLElement): ParentScrollSnapshot {
   const locked: { el: Element; top: number }[] = []
   let node = track.parentElement
   while (node) {
@@ -52,17 +57,25 @@ function scrollTrackLeft(track: HTMLElement, left: number) {
     node = node.parentElement
   }
   const doc = document.scrollingElement
-  const docTop = doc?.scrollTop ?? 0
-  track.scrollLeft = left
-  const restore = () => {
-    for (const item of locked) {
-      if (item.el.scrollTop !== item.top) item.el.scrollTop = item.top
-    }
-    if (doc && doc.scrollTop !== docTop) doc.scrollTop = docTop
+  return { locked, doc, docTop: doc?.scrollTop ?? 0 }
+}
+
+function restoreParentScroll(snapshot: ParentScrollSnapshot) {
+  for (const item of snapshot.locked) {
+    if (item.el.scrollTop !== item.top) item.el.scrollTop = item.top
   }
-  restore()
-  const frame = requestAnimationFrame(restore)
-  const timer = window.setTimeout(restore, 200)
+  if (snapshot.doc && snapshot.doc.scrollTop !== snapshot.docTop) {
+    snapshot.doc.scrollTop = snapshot.docTop
+  }
+}
+
+/** Move a horizontal strip without letting iOS scroll the wizard behind it. */
+function scrollTrackLeft(track: HTMLElement, left: number) {
+  const snapshot = parentScrollTops(track)
+  track.scrollLeft = left
+  restoreParentScroll(snapshot)
+  const frame = requestAnimationFrame(() => restoreParentScroll(snapshot))
+  const timer = window.setTimeout(() => restoreParentScroll(snapshot), 200)
   return () => {
     cancelAnimationFrame(frame)
     window.clearTimeout(timer)
@@ -109,7 +122,9 @@ function SwipeCarousel<T>({
   const [viewportWidth, setViewportWidth] = useState(0)
   const suppressClickRef = useRef(false)
   const programmaticScrollRef = useRef(false)
+  const programmaticTokenRef = useRef(0)
   const scrollInitKeyRef = useRef<string | null>(null)
+  const cancelFollowRef = useRef<(() => void) | null>(null)
 
   activeIndexRef.current = activeIndex
 
@@ -131,6 +146,8 @@ function SwipeCarousel<T>({
   // Position the track once the viewport is measured, and again after resize
   // (card width is a % of the viewport, so scrollLeft must be recalculated).
   useEffect(() => {
+    cancelFollowRef.current?.()
+    cancelFollowRef.current = null
     const track = trackRef.current
     if (!track || viewportWidth <= 0 || items.length <= 1) return
 
@@ -139,22 +156,145 @@ function SwipeCarousel<T>({
     scrollInitKeyRef.current = initKey
 
     const index = isFirstLayout ? clampedInitial : activeIndexRef.current
+    const token = ++programmaticTokenRef.current
     programmaticScrollRef.current = true
     const releaseScroll = scrollTrackLeft(
       track,
       index * (viewportWidth * CARD_WIDTH_RATIO + CARD_GAP_PX)
     )
+    cancelFollowRef.current = releaseScroll
     if (isFirstLayout) setActiveIndex(clampedInitial)
     const timer = window.setTimeout(() => {
-      programmaticScrollRef.current = false
+      if (programmaticTokenRef.current === token) programmaticScrollRef.current = false
     }, 50)
     return () => {
       window.clearTimeout(timer)
       releaseScroll()
+      if (cancelFollowRef.current === releaseScroll) cancelFollowRef.current = null
     }
     // getKey is stable enough per call site; items[0] identity is covered by initKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run on size / item set
   }, [viewportWidth, clampedInitial, items.length])
+
+  // touch-pan-x would swallow a vertical swipe that starts on a photo.
+  // The browser scrolls the wizard vertically; a horizontal swipe moves the strip.
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track || items.length <= 1) return
+
+    const SLOP_PX = 8
+    const FLICK_PX_PER_MS = 0.35
+    let startX = 0
+    let startY = 0
+    let startLeft = 0
+    let startTime = 0
+    let mode: "undecided" | "x" | "y" = "undecided"
+    let draggedX = false
+    let snapshot: ParentScrollSnapshot | null = null
+    let suppressTimer = 0
+    let programmaticTimer = 0
+
+    const stepSize = () => track.clientWidth * CARD_WIDTH_RATIO + CARD_GAP_PX
+
+    const stopFollow = () => {
+      cancelFollowRef.current?.()
+      cancelFollowRef.current = null
+    }
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) return
+      stopFollow()
+      const touch = event.touches[0]!
+      startX = touch.clientX
+      startY = touch.clientY
+      startLeft = track.scrollLeft
+      startTime = performance.now()
+      mode = "undecided"
+      draggedX = false
+      snapshot = parentScrollTops(track)
+    }
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (mode === "y") return
+      if (event.touches.length !== 1) {
+        mode = "y"
+        track.style.scrollSnapType = ""
+        return
+      }
+      const touch = event.touches[0]!
+      const dx = touch.clientX - startX
+      const dy = touch.clientY - startY
+      if (mode === "undecided") {
+        if (Math.abs(dx) < SLOP_PX && Math.abs(dy) < SLOP_PX) return
+        mode = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
+        if (mode === "y") return
+        draggedX = true
+        track.style.scrollSnapType = "none"
+        programmaticTokenRef.current += 1
+        programmaticScrollRef.current = true
+      }
+      // Only a sideways swipe is cancelled. A vertical one keeps scrolling the page.
+      if (event.cancelable) event.preventDefault()
+      track.scrollLeft = startLeft - dx
+      if (snapshot) restoreParentScroll(snapshot)
+    }
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const shouldSnap = draggedX
+      const touch = event.changedTouches[0]
+      const dx = touch ? touch.clientX - startX : 0
+      const elapsed = Math.max(performance.now() - startTime, 1)
+      mode = "undecided"
+      draggedX = false
+      if (!shouldSnap) {
+        track.style.scrollSnapType = ""
+        return
+      }
+
+      suppressClickRef.current = true
+      window.clearTimeout(suppressTimer)
+      suppressTimer = window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 280)
+
+      const step = stepSize()
+      let index = step > 0 ? Math.round(track.scrollLeft / step) : 0
+      const velocity = dx / elapsed
+      const startIndex = step > 0 ? Math.round(startLeft / step) : 0
+      if (velocity <= -FLICK_PX_PER_MS && index === startIndex) index += 1
+      else if (velocity >= FLICK_PX_PER_MS && index === startIndex) index -= 1
+      index = Math.min(Math.max(index, 0), items.length - 1)
+
+      track.style.scrollSnapType = ""
+      if (step > 0) {
+        stopFollow()
+        cancelFollowRef.current = scrollTrackLeft(track, index * step)
+      }
+      setActiveIndex(index)
+      const token = ++programmaticTokenRef.current
+      window.clearTimeout(programmaticTimer)
+      programmaticTimer = window.setTimeout(() => {
+        if (programmaticTokenRef.current === token) {
+          programmaticScrollRef.current = false
+        }
+      }, 320)
+    }
+
+    track.addEventListener("touchstart", onTouchStart, { passive: true })
+    track.addEventListener("touchmove", onTouchMove, { passive: false, capture: true })
+    track.addEventListener("touchend", onTouchEnd)
+    track.addEventListener("touchcancel", onTouchEnd)
+    return () => {
+      stopFollow()
+      window.clearTimeout(suppressTimer)
+      window.clearTimeout(programmaticTimer)
+      track.removeEventListener("touchstart", onTouchStart)
+      track.removeEventListener("touchmove", onTouchMove, { capture: true })
+      track.removeEventListener("touchend", onTouchEnd)
+      track.removeEventListener("touchcancel", onTouchEnd)
+      track.style.scrollSnapType = ""
+    }
+  }, [items.length])
 
   if (items.length === 0) return null
 
@@ -180,11 +320,16 @@ function SwipeCarousel<T>({
     if (!track || index < 0 || index >= items.length) return
     const step = slideStep()
     if (step <= 0) return
+    cancelFollowRef.current?.()
+    track.style.scrollSnapType = ""
+    const token = ++programmaticTokenRef.current
     programmaticScrollRef.current = true
-    scrollTrackLeft(track, index * step)
+    const releaseScroll = scrollTrackLeft(track, index * step)
+    cancelFollowRef.current = releaseScroll
     setActiveIndex(index)
     window.setTimeout(() => {
-      programmaticScrollRef.current = false
+      if (programmaticTokenRef.current === token) programmaticScrollRef.current = false
+      if (cancelFollowRef.current === releaseScroll) cancelFollowRef.current = null
     }, 450)
   }
 
@@ -229,7 +374,7 @@ function SwipeCarousel<T>({
             event.stopPropagation()
             event.preventDefault()
           }}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x"
+          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-y"
           style={{ gap: CARD_GAP_PX }}
         >
           {items.map((item, index) => {
@@ -340,7 +485,7 @@ function VariantCarousel({
           aria-current={isActive ? "true" : undefined}
           className={cn(
             buttonVariants({ variant: "ghost", size: "lg" }),
-            "h-auto w-full flex-col items-stretch overflow-hidden p-0 text-left whitespace-normal",
+            "h-auto w-full touch-pan-y flex-col items-stretch overflow-hidden p-0 text-left whitespace-normal",
             selectedVariantId === variant.id && selectedCardClassName
           )}
           onClick={onClick}
@@ -425,7 +570,7 @@ function VariantPhotoRow({
           renderItem={(src, { onClick }) => (
             <button
               type="button"
-              className="relative block aspect-square w-full overflow-hidden rounded-md bg-muted"
+              className="relative block aspect-square w-full touch-pan-y overflow-hidden rounded-md bg-muted"
               onClick={onClick}
             >
               <Image
