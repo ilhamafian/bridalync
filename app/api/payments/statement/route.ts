@@ -11,7 +11,12 @@ import {
   generateMonthlyStatementPdf,
   monthlyStatementFilename,
 } from "@/utils/payments/generateMonthlyStatementPdf";
-import { getPayments, getPaymentsInMonth, parseMonthKey } from "@/utils/payments";
+import {
+  getPayments,
+  getPaymentsInMonth,
+  getStatementRows,
+  parseMonthKey,
+} from "@/utils/payments";
 
 export const runtime = "nodejs";
 
@@ -42,10 +47,9 @@ export async function GET(req: NextRequest) {
       new SettingModel().findSettingsByUserId(userId),
     ]);
 
-    const payments = getPaymentsInMonth(
-      getPayments(bookings.map(serializeBooking)),
-      monthStart
-    );
+    const serialized = bookings.map(serializeBooking);
+    const payments = getPaymentsInMonth(getPayments(serialized), monthStart);
+    const rows = getStatementRows(serialized, monthStart);
     const businessName =
       settings?.invoice?.company_name?.trim() ||
       user.name?.trim() ||
@@ -63,6 +67,7 @@ export async function GET(req: NextRequest) {
           : null,
       monthStart,
       payments,
+      rows,
     });
 
     return new Response(new Uint8Array(pdf), {

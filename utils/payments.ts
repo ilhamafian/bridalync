@@ -212,6 +212,121 @@ export function getPaymentsInMonth(
     .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
 }
 
+/** One booking that received money during the statement month. */
+export type StatementRow = {
+  name: string;
+  /** Client phone number. */
+  clientNo: string;
+  /** When the deposit or full payment was received. */
+  depositAt: string | null;
+  eventDates: string[];
+  eventType: string;
+  addOns: string;
+  /** Balance received during this month. Empty when none was. */
+  balancePaymentRm: number | null;
+  totalRm: number;
+  sortAt: string;
+};
+
+function countedLabels(labels: string[]) {
+  const counts = new Map<string, number>();
+  for (const label of labels) {
+    const name = label.trim();
+    if (!name) continue;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  if (counts.size === 0) return "-";
+  return [...counts]
+    .map(([name, count]) => (count > 1 ? `${name} x${count}` : name))
+    .join(", ");
+}
+
+function statementAddOns(booking: SerializedBooking) {
+  const charged = booking.invoice.breakdown?.addOns?.map((item) => item.label) ?? [];
+  const labels =
+    charged.length > 0
+      ? charged
+      : (booking.customAddOns?.map((item) => item.name) ?? []);
+  return countedLabels(labels);
+}
+
+function statementEventDates(booking: SerializedBooking) {
+  const seen = new Set<string>();
+  const dates: Date[] = [];
+  for (const session of booking.sessions) {
+    const date = new Date(session.date);
+    if (Number.isNaN(date.getTime())) continue;
+    const key = format(date, "yyyy-MM-dd");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    dates.push(date);
+  }
+  dates.sort((a, b) => a.getTime() - b.getTime());
+  return dates.map((date) => format(date, "d MMM yyyy"));
+}
+
+function statementName(booking: SerializedBooking) {
+  const names = booking.party
+    ?.map((member) => member.name.trim())
+    .filter(Boolean);
+  if (names && names.length > 0) return names.join(", ");
+  return booking.contact.name.trim() || "-";
+}
+
+function statementClientNo(booking: SerializedBooking) {
+  const code = booking.contact.country_code?.trim();
+  const mobile = booking.contact.mobile?.trim();
+  if (!mobile) return "-";
+  return code ? `${code} ${mobile}` : mobile;
+}
+
+/**
+ * Bookings that received a payment in the month, oldest payment first.
+ * A deposit and its balance in the same month share one row.
+ */
+export function getStatementRows(
+  bookings: SerializedBooking[],
+  monthStart: Date
+): StatementRow[] {
+  const monthPayments = getPaymentsInMonth(getPayments(bookings), monthStart);
+  const firstAt = new Map<string, string>();
+  for (const payment of monthPayments) {
+    if (!firstAt.has(payment.bookingId)) firstAt.set(payment.bookingId, payment.at);
+  }
+
+  const rows: StatementRow[] = [];
+  for (const booking of bookings) {
+    const sortAt = firstAt.get(booking._id);
+    if (!sortAt) continue;
+    const forBooking = monthPayments.filter(
+      (payment) => payment.bookingId === booking._id
+    );
+    const balance = forBooking.find((payment) => payment.kind === "balance");
+    const depositAt =
+      booking.depositPaidAt ??
+      forBooking.find(
+        (payment) => payment.kind === "deposit" || payment.kind === "full"
+      )?.at ??
+      null;
+    rows.push({
+      name: statementName(booking),
+      clientNo: statementClientNo(booking),
+      depositAt,
+      eventDates: statementEventDates(booking),
+      eventType: booking.packageNames.trim() || "-",
+      addOns: statementAddOns(booking),
+      balancePaymentRm: balance ? balance.amountRm : null,
+      totalRm: booking.invoice.totalRm,
+      sortAt,
+    });
+  }
+
+  rows.sort(
+    (a, b) => new Date(a.sortAt).getTime() - new Date(b.sortAt).getTime()
+  );
+  return rows;
+}
+
 /** Current month first, then the `count - 1` months before it. */
 export function getMonthlyReports(
   payments: PaymentRecord[],
