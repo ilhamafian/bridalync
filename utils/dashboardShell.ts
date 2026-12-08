@@ -53,6 +53,7 @@ export const SETTINGS_CATEGORIES = [
   "theme",
   "notifications",
   "password",
+  "delete-account",
 ] as const;
 
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];

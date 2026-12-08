@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { LegalPage } from "@/components/landing/legal-page";
 import { LEGAL_URLS, SITE_CONTACT_EMAIL, SITE_URL } from "@/lib/site";
+import { BOOKING_RECORDS_RETENTION_COPY } from "@/utils/account/retention";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Bridalync",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" effectiveDate="2 December 2026">
+    <LegalPage title="Privacy Policy" effectiveDate="8 December 2026">
       <section>
         <h2>1. Who we are</h2>
         <p>
@@ -183,8 +184,10 @@ export default function PrivacyPolicyPage() {
         <p>
           We retain personal information for as long as needed to provide the
           Service, meet legal or accounting requirements, resolve disputes, and
-          enforce our agreements. You may request deletion of your account by
-          contacting us.
+          enforce our agreements. You can delete your account in the app under
+          Settings → Delete account. That removes your login, profile, and other
+          account data. {BOOKING_RECORDS_RETENTION_COPY} You can also email us
+          to ask about your data.
         </p>
       </section>
 

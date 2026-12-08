@@ -12,6 +12,7 @@ import {
   IconPalette,
   IconSparkles,
   IconTag,
+  IconTrash,
   IconUserCircle,
   type Icon,
 } from "@tabler/icons-react";
@@ -37,7 +38,7 @@ export const SETTINGS_GROUPS: { title: string; categories: SettingsCategory[] }[
     title: "App",
     categories: ["google-calendar", "navigation", "theme", "notifications"],
   },
-  { title: "Account", categories: ["password"] },
+  { title: "Account", categories: ["password", "delete-account"] },
 ];
 
 export const SETTINGS_CATEGORY_META: Record<
@@ -114,6 +115,12 @@ export const SETTINGS_CATEGORY_META: Record<
     label: "Reset password",
     description: "Get a code by email and set a new password.",
     icon: IconLock,
+  },
+  "delete-account": {
+    label: "Delete account",
+    description:
+      "Remove your login and profile. Invoices and booking records stay for 7 years.",
+    icon: IconTrash,
   },
 };
 

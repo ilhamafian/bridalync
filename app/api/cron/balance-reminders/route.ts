@@ -49,6 +49,7 @@ async function runBalanceReminders(req: NextRequest) {
       paymentOption: "deposit",
       "invoice.balanceRm": { $gt: 0 },
       balanceReminderSentAt: { $exists: false },
+      recordsExpireAt: { $exists: false },
     } as never)) as PersistedBooking[];
 
     const settingsModel = new SettingModel();

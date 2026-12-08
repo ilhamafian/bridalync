@@ -246,6 +246,18 @@ export const bookingSchema = z.object({
   sessionRemindersSent: z.array(z.string()).optional(),
   /** When the client was emailed a balance-due reminder. */
   balanceReminderSentAt: z.coerce.date().optional(),
+  /**
+   * Set when the stylist deletes their account. The booking stays until this
+   * instant, then the retention job deletes it.
+   */
+  recordsExpireAt: z.coerce.date().optional(),
+  /** Company details copied off settings so the invoice still names the issuer. */
+  retainedIssuer: z
+    .object({
+      companyName: z.string(),
+      companyRegistrationNumber: z.string().optional(),
+    })
+    .optional(),
   created_at: z.coerce.date().optional(),
   updated_at: z.coerce.date().optional(),
 });

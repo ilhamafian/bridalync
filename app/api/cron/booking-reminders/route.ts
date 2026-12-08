@@ -43,6 +43,7 @@ async function runReminders(req: NextRequest) {
 
     const bookings = (await bookingModel.find({
       status: "confirmed",
+      recordsExpireAt: { $exists: false },
       "sessions.date": {
         $gte: new Date(now.getTime() - 12 * 60 * 60 * 1000),
         $lte: windowEnd,

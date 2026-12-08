@@ -75,6 +75,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Bridalync uses the camera so you can take a profile photo, logo, payment QR code, or portfolio image.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Bridalync uses your photo library so you can choose a profile photo, logo, payment QR code, or portfolio image.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Bridalync adds your confirmed bookings to Apple Calendar and shows events you can import as bookings.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

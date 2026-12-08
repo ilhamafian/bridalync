@@ -10,6 +10,7 @@ import { getSettingsCategoryMeta } from "@/components/dashboard/settings/categor
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
 import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { CalendarSyncSettings } from "@/components/dashboard/settings/CalendarSyncSettings";
+import { DeleteAccountSettings } from "@/components/dashboard/settings/DeleteAccountSettings";
 import { NavigationSettings } from "@/components/dashboard/settings/NavigationSettings";
 import { ResetPasswordSettings } from "@/components/dashboard/settings/ResetPasswordSettings";
 import { SettingsMenu } from "@/components/dashboard/settings/SettingsPage";
@@ -118,6 +119,7 @@ export function SettingsCategoryPage({
           {category === "password" ? (
             <ResetPasswordSettings email={email} />
           ) : null}
+          {category === "delete-account" ? <DeleteAccountSettings /> : null}
         </div>
 
         <div
