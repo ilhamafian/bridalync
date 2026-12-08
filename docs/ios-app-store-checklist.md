@@ -10,17 +10,17 @@ Bundle id stays `app.bridalync.stylist`. Sign in with Apple, calendar purpose st
 - [x] Add `NSPhotoLibraryUsageDescription` to the same plist, with the same kind of reason.
 - [x] Add **Delete account** in Settings. Confirm before deleting, then delete the user and their personal data on the server. If invoices or booking records must stay for tax or disputes, say on that screen what is kept and for how long. Email-us-to-delete is not enough.
 - [x] Add `PrivacyInfo.xcprivacy` on the app target. `NativeCalendarPlugin` uses `UserDefaults`. Declare `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`, and set tracking to false.
-- [ ] Set `ITSAppUsesNonExemptEncryption` to `false` in `Info.plist`. The app uses HTTPS and SHA-256 for the Apple sign-in nonce.
-- [ ] Decide device coverage. The target is iPhone and iPad, and iPhone includes landscape. Either make the dashboard usable on iPad and in landscape, or ship iPhone-only and lock portrait.
-- [ ] Sync the production origin, then archive that build:
+- [x] Set `ITSAppUsesNonExemptEncryption` to `false` in `Info.plist`. The app uses HTTPS and SHA-256 for the Apple sign-in nonce.
+- [x] Decide device coverage. iPhone is portrait only. iPad stays portrait and landscape.
+- [x] Sync the production origin, then archive that build:
 
   ```bash
-  export CAPACITOR_SERVER_URL=https://your-production-origin
+  export CAPACITOR_SERVER_URL=https://bridalync.app
   npx cap sync ios
   ```
 
-  Confirm the baked URL is `https` and cleartext is off. Do not archive a build synced to `localhost`, a LAN IP, or no URL. The fallback page in `mobile/index.html` tells the reviewer to run sync.
-- [ ] Bump `CURRENT_PROJECT_VERSION` in the Xcode project. It is still `1`. Each upload needs a new build number.
+  Synced on this Mac. The baked URL is `https://bridalync.app/dashboard` and cleartext is off. Do not sync to `localhost`, a LAN IP, or no URL before you Archive. The fallback page in `mobile/index.html` tells the reviewer to run sync.
+- [x] Bump `CURRENT_PROJECT_VERSION` in the Xcode project. First upload stays at build `1` (version `1.0`). The next upload of this version needs a higher build number, such as `2`.
 - [ ] Confirm Sign in with Apple is enabled on the App ID for the distribution profile.
 
 ## On a real iPhone
