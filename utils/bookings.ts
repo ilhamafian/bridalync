@@ -395,6 +395,7 @@ const bookingDashboardFieldsSchema = bookingSchema.pick({
   party: true,
   clientDetails: true,
   packageIds: true,
+  serviceRole: true,
   packageNames: true,
   customEvent: true,
   customAddOns: true,

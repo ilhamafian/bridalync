@@ -6,7 +6,10 @@ import { ImportedPaymentFields } from "@/components/booking/ImportedPaymentField
 import { DepositField } from "@/components/catalog/DepositField";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
-import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
+import {
+  useAccountRoles,
+  useStyleTerms,
+} from "@/components/dashboard/StyleTermsProvider";
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
 import {
   DEFAULT_COUNTRY_CODE,
@@ -39,6 +42,12 @@ import {
   type Booking,
 } from "@/schemas/bookingSchema";
 import { getBookingParty, getBookingPax } from "@/utils/booking/clientInfo";
+import {
+  matchesServiceRole,
+  USER_ROLE_LABELS,
+  type UserRole,
+} from "@/schemas/roleSchema";
+import { getStyleTerms } from "@/utils/styleTerms";
 import type {
   DepositType,
   PackageDayMode,
@@ -118,6 +127,7 @@ export type PackageCatalogItem = {
   regionPrices?: RegionPrices;
   sessions: PackageSession[];
   dayMode: PackageDayMode;
+  role?: UserRole | null;
 };
 
 export type StyleCatalogItem = {
@@ -131,6 +141,8 @@ export type StyleCatalogItem = {
     event_extra_price?: number;
     image_urls: string[];
   }[];
+  role?: UserRole | null;
+  kind?: "style" | "look";
 };
 
 export type AddOnCatalogItem = {
@@ -542,7 +554,8 @@ export function BookingForm({
   className?: string;
   actionsClassName?: string;
 }) {
-  const styleTerms = useStyleTerms();
+  const accountStyleTerms = useStyleTerms();
+  const accountRoles = useAccountRoles();
   const editingId = booking?._id ?? null;
   const isImported = isCalendarImport(booking?.source);
   const importedFrom =
@@ -550,6 +563,14 @@ export function BookingForm({
   const [form, setForm] = useState<BookingFormState>(() =>
     booking ? bookingToForm(booking, timeSlots) : emptyForm()
   );
+  const [serviceRole, setServiceRole] = useState<UserRole | null>(
+    () =>
+      booking?.serviceRole ??
+      (accountRoles.length === 1 ? (accountRoles[0] ?? null) : null)
+  );
+  const styleTerms = serviceRole
+    ? getStyleTerms(serviceRole)
+    : accountStyleTerms;
   const creating = !editingId;
   const isOthers = form.isOthers && !isImported;
   const [saving, setSaving] = useState(false);
@@ -815,12 +836,29 @@ export function BookingForm({
     hybridQuote,
   ]);
 
-  const styleExtrasOffered = chargeBy === "package" && hasStyleExtras(styles);
+  const visiblePackages = useMemo(() => {
+    if (accountRoles.length < 2) return packages;
+    if (!serviceRole) return [];
+    return packages.filter((pkg) =>
+      matchesServiceRole(pkg.role, serviceRole, accountRoles)
+    );
+  }, [packages, accountRoles, serviceRole]);
+  const visibleStyles = useMemo(() => {
+    if (accountRoles.length < 2) return styles;
+    if (!serviceRole) return [];
+    return styles.filter((style) =>
+      style.kind === "look"
+        ? serviceRole === "makeupartist"
+        : matchesServiceRole(style.role, serviceRole, accountRoles)
+    );
+  }, [styles, accountRoles, serviceRole]);
+  const styleExtrasOffered =
+    chargeBy === "package" && hasStyleExtras(visibleStyles);
   const styleOptional =
     isOthers || (chargeBy === "package" && styleTerms.kind !== "look");
   const styleOptions = useMemo(
     () =>
-      styles.flatMap((style) =>
+      visibleStyles.flatMap((style) =>
         style.variants.map((variant) => {
           const extraRm =
             !isOthers && chargeBy === "package" ? getStyleExtraRm(variant) : 0;
@@ -837,7 +875,7 @@ export function BookingForm({
           };
         })
       ),
-    [styles, chargeBy, isOthers]
+    [visibleStyles, chargeBy, isOthers]
   );
 
   const resolveSessionStyle = useCallback(
@@ -1031,6 +1069,21 @@ export function BookingForm({
     return sortTimeSlots(Array.from(byKey.values()));
   }, [timeSlots, form.sessions]);
 
+  function chooseService(role: UserRole) {
+    setServiceRole(role);
+    setForm((current) => {
+      if (current.isOthers) return current;
+      const selected = packages.find((pkg) => pkg._id === current.packageIds[0]);
+      if (
+        selected &&
+        matchesServiceRole(selected.role, role, accountRoles)
+      ) {
+        return current;
+      }
+      return { ...current, packageIds: [], sessions: [] };
+    });
+  }
+
   function selectEvent(packageId: string) {
     if (packageId === OTHERS_EVENT_ID) {
       selectOthers();
@@ -1191,6 +1244,10 @@ export function BookingForm({
   }
 
   function buildPayload() {
+    if (!isImported && accountRoles.length > 1 && !serviceRole) {
+      return { error: "Choose which service this booking is for." };
+    }
+
     if (!isImported && !isLegacy && !selectedEvent && !isOthers) {
       return { error: "Choose an event." };
     }
@@ -1438,6 +1495,7 @@ export function BookingForm({
             : {}
           : {
               packageIds: isOthers ? [] : form.packageIds,
+              ...(serviceRole ? { serviceRole } : {}),
               customEvent: othersEvent,
               customAddOns,
               addOns: selectedAddOns,
@@ -1632,6 +1690,27 @@ export function BookingForm({
           </p>
         ) : (
           <>
+            {accountRoles.length > 1 ? (
+              <div className="flex flex-col gap-2">
+                <Label>Service</Label>
+                <RadioGroup
+                  value={serviceRole ?? ""}
+                  onValueChange={(value) => chooseService(value as UserRole)}
+                  className="gap-2"
+                >
+                  {accountRoles.map((role) => (
+                    <label
+                      key={role}
+                      htmlFor={`service-${role}`}
+                      className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm"
+                    >
+                      <RadioGroupItem value={role} id={`service-${role}`} />
+                      <span>{USER_ROLE_LABELS[role]}</span>
+                    </label>
+                  ))}
+                </RadioGroup>
+              </div>
+            ) : null}
             <div className="flex flex-col gap-2">
               <Label>Event</Label>
               {isLegacy ? (
@@ -1641,12 +1720,18 @@ export function BookingForm({
                   Choosing an event replaces its sessions.
                 </p>
               ) : null}
+              {accountRoles.length > 1 && !serviceRole ? (
+                <p className="text-xs text-muted-foreground">
+                  Choose a service to see its events.
+                </p>
+              ) : (
+              <>
               <RadioGroup
                 value={isOthers ? OTHERS_EVENT_ID : (selectedEvent?._id ?? "")}
                 onValueChange={selectEvent}
                 className="gap-2"
               >
-                {packages.map((pkg) => (
+                {visiblePackages.map((pkg) => (
                   <label
                     key={pkg._id}
                     htmlFor={`package-${pkg._id}`}
@@ -1754,6 +1839,8 @@ export function BookingForm({
                   />
                 </div>
               ) : null}
+              </>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">

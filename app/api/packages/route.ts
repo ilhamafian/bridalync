@@ -8,9 +8,9 @@ import {
   type Package,
 } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
+import { eventRoleForSave } from "@/utils/booking/catalogRoles";
 
 function serializePackage(pkg: WithId<Package>) {
   return {
@@ -19,23 +19,19 @@ function serializePackage(pkg: WithId<Package>) {
   };
 }
 
-async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+async function getAuthorizedUser() {
+  return requireCatalogUser("any");
 }
 
 export async function GET() {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const packages = await new PackageModel().find(
-      { user_id: userId },
+      { user_id: auth.userId },
       { sort: { order: 1 } }
     );
 
@@ -49,8 +45,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
@@ -60,10 +56,16 @@ export async function POST(req: NextRequest) {
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
+    const assigned = eventRoleForSave(auth.roles, parsed.data.role);
+    if (!assigned.ok) {
+      return createResponse({ error: assigned.error }, 400);
+    }
+
     const created = await new PackageModel().create(
       packageSchema.parse({
         ...parsed.data,
-        user_id: userId,
+        ...(assigned.role ? { role: assigned.role } : {}),
+        user_id: auth.userId,
       })
     );
 

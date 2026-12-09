@@ -51,9 +51,14 @@ export class UserModel extends ModelBase<User> {
   }
 
   async setRole(userId: string, role: UserRole) {
+    return this.setRoles(userId, [role]);
+  }
+
+  /** Writes `roles` and keeps `role` as the first one. */
+  async setRoles(userId: string, roles: UserRole[]) {
     const collection = await this.getCollection();
     return collection.updateOne(this.buildIdFilter(userId), {
-      $set: { role, updated_at: new Date() },
+      $set: { roles, role: roles[0], updated_at: new Date() },
     } as never);
   }
 

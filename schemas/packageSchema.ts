@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { userRoleSchema } from "@/schemas/roleSchema";
 import { regionPricesSchema } from "@/schemas/settingSchema";
 
 export const packageDayModeSchema = z.enum(["same_day", "different_day"]);
@@ -24,6 +25,8 @@ export const packageSchema = z.object({
     sessions: z.array(packageSessionSchema).min(1).optional(),
     /** Whether every session is on the same date or each on its own date; missing = same day. */
     day_mode: packageDayModeSchema.optional(),
+    /** Which of the freelancer's roles this event is for. Missing = their first role. */
+    role: userRoleSchema.optional(),
     order: z.number(),
     user_id: z.string(),
     created_at: z.coerce.date().optional(),

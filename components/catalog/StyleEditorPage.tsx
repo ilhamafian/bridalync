@@ -4,6 +4,7 @@ import { GlassCard, SettingsCard } from "@/components/dashboard/GlassCard";
 import { useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 
+import { CatalogRoleChoice } from "@/components/catalog/CatalogRoleChoice";
 import { DepositField, parseDepositInput } from "@/components/catalog/DepositField";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { BackButton } from "@/components/dashboard/BackButton";
@@ -17,6 +18,8 @@ import { Label } from "@/components/ui/label";
 import { VariantImageUpload } from "@/components/VariantImageUpload";
 import { cn } from "@/lib/utils";
 import type { DepositType } from "@/schemas/packageSchema";
+import type { UserRole } from "@/schemas/roleSchema";
+import { usesLooks } from "@/utils/styleTerms";
 import { EVENTS_SETTINGS_HREF } from "@/utils/dashboardShell";
 import type { StyleTerms } from "@/utils/styleTerms";
 
@@ -73,6 +76,7 @@ export function StyleEditorPage({
   nextOrder,
   chargeBy,
   styleTerms,
+  roles = [],
   onSaved,
 }: {
   style: StyleItem | null;
@@ -83,10 +87,15 @@ export function StyleEditorPage({
   nextOrder: number;
   chargeBy: "package" | "style";
   styleTerms: StyleTerms;
+  roles?: readonly UserRole[];
   onSaved: (saved: StyleItem) => void;
 }) {
   const seed = style ?? draft;
+  const styleRoles = roles.filter((role) => !usesLooks(role));
   const [name, setName] = useState(seed?.name ?? "");
+  const [styleRole, setStyleRole] = useState<UserRole | null>(
+    seed?.role ?? (styleRoles.length === 1 ? styleRoles[0]! : null)
+  );
   const [variants, setVariants] = useState(() => toRows(seed));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,10 +161,16 @@ export function StyleEditorPage({
       });
     }
 
+    if (styleTerms.kind === "style" && styleRoles.length > 1 && !styleRole) {
+      setError("Choose which role this style is for.");
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       order: style?.order ?? nextOrder,
       variants: payloadVariants,
+      ...(styleTerms.kind === "style" && styleRole ? { role: styleRole } : {}),
     };
 
     setSaving(true);
@@ -194,6 +209,14 @@ export function StyleEditorPage({
 
       <SettingsSection title="Details">
         <SettingsCard >
+          {styleTerms.kind === "style" ? (
+            <CatalogRoleChoice
+              roles={styleRoles}
+              value={styleRole}
+              onChange={setStyleRole}
+              legend="This style is for"
+            />
+          ) : null}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="style-name">Category name</Label>
             <Input

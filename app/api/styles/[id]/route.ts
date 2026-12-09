@@ -2,16 +2,11 @@ import { NextRequest } from "next/server";
 import { WithId } from "mongodb";
 
 import { StyleModel } from "@/models/Style";
-import {
-  styleSchema,
-  styleUpdateSchema,
-  type Style,
-} from "@/schemas/styleSchema";
+import { styleUpdateSchema, type Style } from "@/schemas/styleSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
+import { styleRoleForSave } from "@/utils/booking/catalogRoles";
 
 function serializeStyle(style: WithId<Style>) {
   return {
@@ -20,12 +15,8 @@ function serializeStyle(style: WithId<Style>) {
   };
 }
 
-async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding) || usesLooks(user.role)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+async function getAuthorizedUser() {
+  return requireCatalogUser("styles");
 }
 
 async function getOwnedStyle(id: string, userId: string) {
@@ -41,13 +32,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedStyle(id, userId);
+    const existing = await getOwnedStyle(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Style not found" }, 404);
     }
@@ -58,9 +49,14 @@ export async function PATCH(
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
+    const assigned = styleRoleForSave(auth.roles, parsed.data.role, existing.role);
+    if (!assigned.ok) {
+      return createResponse({ error: assigned.error }, 400);
+    }
+
     await new StyleModel().update(
       id,
-      parsed.data as Partial<Style>,
+      { ...parsed.data, role: assigned.role } as Partial<Style>,
       styleUpdateSchema
     );
 
@@ -80,13 +76,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedStyle(id, userId);
+    const existing = await getOwnedStyle(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Style not found" }, 404);
     }

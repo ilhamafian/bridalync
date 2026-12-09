@@ -38,6 +38,7 @@ export const en: Locale = {
   stepRequest: "Request",
 
   // Name
+  serviceQuestion: "What are you booking for?",
   nameQuestion: "But first,\nWhat should I call you?",
   namePlaceholder: "Your name",
   phonePlaceholder: "e.g. 123456789",

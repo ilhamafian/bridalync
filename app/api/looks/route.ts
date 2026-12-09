@@ -4,10 +4,9 @@ import { WithId } from "mongodb";
 import { LookModel } from "@/models/Look";
 import { lookInputSchema, lookSchema, type Look } from "@/schemas/lookSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
+import { lookRoleForSave } from "@/utils/booking/catalogRoles";
 
 function serializeLook(look: WithId<Look>) {
   return {
@@ -17,23 +16,19 @@ function serializeLook(look: WithId<Look>) {
 }
 
 /** Looks belong to makeup artists only. */
-async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding) || !usesLooks(user.role)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+async function getAuthorizedUser() {
+  return requireCatalogUser("looks");
 }
 
 export async function GET() {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const looks = await new LookModel().find(
-      { user_id: userId },
+      { user_id: auth.userId },
       { sort: { order: 1 } }
     );
 
@@ -45,8 +40,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
@@ -56,10 +51,16 @@ export async function POST(req: NextRequest) {
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
+    const assigned = lookRoleForSave(auth.roles);
+    if (!assigned.ok) {
+      return createResponse({ error: assigned.error }, 400);
+    }
+
     const created = await new LookModel().create(
       lookSchema.parse({
         ...parsed.data,
-        user_id: userId,
+        role: assigned.role,
+        user_id: auth.userId,
       })
     );
 

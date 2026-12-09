@@ -15,6 +15,8 @@ import {
 } from "@/utils/booking/createBooking";
 import { hasStyleExtras } from "@/utils/booking/styleExtras";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
+import { getUserRoles, matchesServiceRole } from "@/schemas/roleSchema";
+import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { getBookingById, markBookingPaymentFailed } from "@/utils/bookings";
 import { usesLooks } from "@/utils/styleTerms";
 import { prepareFileForUpload } from "@/utils/image/upload";
@@ -170,13 +172,33 @@ export async function POST(req: NextRequest) {
       return createResponse({ error: message }, 409);
     }
 
+    const accountRoles = getUserRoles(freelancer.user);
+    const serviceError = await bookingServiceError({
+      accountRoles,
+      serviceRole: data.serviceRole,
+      packageId: data.packageIds[0],
+      styleIds: data.sessions.map((session) => session.style?.id),
+    });
+    if (serviceError) {
+      return createResponse({ error: serviceError }, 400);
+    }
+
+    const serviceRole =
+      data.serviceRole && accountRoles.includes(data.serviceRole)
+        ? data.serviceRole
+        : accountRoles[0];
+    const catalog = await loadStyleCatalog(freelancer.userId, accountRoles);
+    const serviceStyles = serviceRole
+      ? catalog.filter(
+          (style) =>
+            (style.kind === "look" && serviceRole === "makeupartist") ||
+            matchesServiceRole(style.role, serviceRole, accountRoles)
+        )
+      : catalog;
     // Charging by event, clients still pick a look (makeup artists) or a style once some carry an extra.
     const requireSessionStyle =
       data.sessions.some((session) => !session.style) &&
-      (usesLooks(freelancer.user.role) ||
-        hasStyleExtras(
-          await loadStyleCatalog(freelancer.userId, freelancer.user.role)
-        ));
+      (usesLooks(serviceRole) || hasStyleExtras(serviceStyles));
 
     const { invoice, packageNames, sessions, dayMode, paymentOption } =
       await resolveBookingQuotation(
@@ -203,6 +225,7 @@ export async function POST(req: NextRequest) {
         ? { clientDetails: partyResult.clientDetails }
         : {}),
       packageIds: data.packageIds,
+      ...(data.serviceRole ? { serviceRole: data.serviceRole } : {}),
       packageNames,
       dayMode,
       addOnIds: data.addOns.map((addOn) => addOn.id),

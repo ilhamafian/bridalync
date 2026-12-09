@@ -2,8 +2,10 @@ import { LookModel } from "@/models/Look";
 import { StyleModel } from "@/models/Style";
 import type { DepositType } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
+import type { UserRole } from "@/schemas/roleSchema";
+import { getUserRoles } from "@/schemas/roleSchema";
 import type { User } from "@/schemas/userSchema";
-import { usesLooks } from "@/utils/styleTerms";
+import { accountUsesLooks, accountUsesStyles } from "@/utils/styleTerms";
 
 /** A style or look category in one shape, so pricing and booking treat them the same. */
 export type CatalogStyle = {
@@ -21,6 +23,9 @@ export type CatalogStyle = {
     /** Styles have at most one; looks up to five. */
     image_urls: string[];
   }>;
+  /** Missing = the account's first role. */
+  role?: UserRole;
+  kind: "style" | "look";
 };
 
 type StoredVariant = {
@@ -34,18 +39,24 @@ type StoredVariant = {
   image_urls?: string[];
 };
 
-function toCatalogStyle(doc: {
-  _id: unknown;
-  user_id: string;
-  name: string;
-  order: number;
-  variants: StoredVariant[];
-}): CatalogStyle {
+function toCatalogStyle(
+  doc: {
+    _id: unknown;
+    user_id: string;
+    name: string;
+    order: number;
+    role?: UserRole;
+    variants: StoredVariant[];
+  },
+  kind: CatalogStyle["kind"]
+): CatalogStyle {
   return {
     _id: toIdString(doc._id as never),
     user_id: doc.user_id,
     name: doc.name,
     order: doc.order,
+    ...(doc.role ? { role: doc.role } : {}),
+    kind,
     variants: doc.variants.map((variant) => ({
       name: variant.name,
       order: variant.order,
@@ -61,21 +72,44 @@ function toCatalogStyle(doc: {
   };
 }
 
-/** The user's styles, or looks for makeup artists, sorted by `order`. */
+function accountRolesFrom(
+  roleOrRoles: User["role"] | readonly UserRole[] | null | undefined
+): UserRole[] {
+  if (roleOrRoles && typeof roleOrRoles !== "string") {
+    return getUserRoles({ roles: [...roleOrRoles] });
+  }
+  return getUserRoles({ role: roleOrRoles });
+}
+
+/**
+ * Styles, looks, or both when the account offers makeup artist and another role.
+ * A single role still loads only that collection. Sorted by `order`.
+ */
 export async function loadStyleCatalog(
   userId: string,
-  role: User["role"] | null | undefined
+  roleOrRoles: User["role"] | readonly UserRole[] | null | undefined
 ): Promise<CatalogStyle[]> {
-  const docs = usesLooks(role)
-    ? await new LookModel().find({ user_id: userId }, { sort: { order: 1 } })
-    : await new StyleModel().find({ user_id: userId }, { sort: { order: 1 } });
-  return docs.map(toCatalogStyle);
+  const roles = accountRolesFrom(roleOrRoles);
+  const loadStyles = roles.length === 0 || accountUsesStyles(roles);
+  const loadLooks = accountUsesLooks(roles);
+  const [styles, looks] = await Promise.all([
+    loadStyles
+      ? new StyleModel().find({ user_id: userId }, { sort: { order: 1 } })
+      : Promise.resolve([]),
+    loadLooks
+      ? new LookModel().find({ user_id: userId }, { sort: { order: 1 } })
+      : Promise.resolve([]),
+  ]);
+  return [
+    ...styles.map((doc) => toCatalogStyle(doc, "style")),
+    ...looks.map((doc) => toCatalogStyle(doc, "look")),
+  ].sort((a, b) => a.order - b.order);
 }
 
 /** A style or look by id (ids are unique across both collections). */
 export async function findCatalogStyle(id: string): Promise<CatalogStyle | null> {
   const style = await new StyleModel().findById(id);
-  if (style) return toCatalogStyle(style);
+  if (style) return toCatalogStyle(style, "style");
   const look = await new LookModel().findById(id);
-  return look ? toCatalogStyle(look) : null;
+  return look ? toCatalogStyle(look, "look") : null;
 }

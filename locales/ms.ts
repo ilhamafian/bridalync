@@ -36,6 +36,7 @@ export const ms = {
   stepRequest: "Permohonan",
 
   // Name
+  serviceQuestion: "Anda menempah untuk apa?",
   nameQuestion: "Sebelum tu,\nBoleh kami tahu nama anda?",
   namePlaceholder: "Nama anda",
   phonePlaceholder: "cth. 123456789",

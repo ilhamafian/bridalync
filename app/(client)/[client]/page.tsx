@@ -17,7 +17,7 @@ import {
 } from "@/components/BookingPackagePicker";
 import { BookingSessionList } from "@/components/BookingSessionList";
 import { BookingStylePicker } from "@/components/BookingStylePicker";
-import { ClientProfile, roleLabel } from "@/components/booking/ClientProfile";
+import { ClientProfile, roleLabel, rolesLabel } from "@/components/booking/ClientProfile";
 import { BookingStepBar } from "@/components/booking/BookingStepBar";
 import { StepSettle } from "@/components/booking/wizardMotion";
 import { BookingSummaryPanel } from "@/components/booking/BookingSummaryPanel";
@@ -159,11 +159,18 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  getUserRoles,
+  matchesServiceRole,
+  type UserRole,
+} from "@/schemas/roleSchema";
 import type { PublicProfile } from "@/schemas/userSchema";
+import { usesLooks as roleUsesLooks } from "@/utils/styleTerms";
 import { buildWhatsAppProfileUrl } from "@/utils/socialLinks";
 
 type BookingStep =
   | "intro"
+  | "service"
   | "name"
   | "events"
   | "datetime"
@@ -177,6 +184,7 @@ type BookingStep =
 
 const BASE_STEP_ORDER: BookingStep[] = [
   "intro",
+  "service",
   "name",
   "events",
   "datetime",
@@ -192,9 +200,11 @@ const BASE_STEP_ORDER: BookingStep[] = [
 function buildStepOrder(
   hasStyles: boolean,
   hasAddOns: boolean,
-  requestMode: boolean
+  requestMode: boolean,
+  chooseService: boolean
 ): BookingStep[] {
   return BASE_STEP_ORDER.filter((step) => {
+    if (step === "service" && !chooseService) return false;
     if (step === "style" && !hasStyles) return false;
     if (step === "addons" && !hasAddOns) return false;
     if (step === "payment" && requestMode) return false;
@@ -215,6 +225,8 @@ type ProgressStepKey = (typeof PROGRESS_STEPS)[number]["key"];
 
 function bookingStepToProgressKey(step: BookingStep): ProgressStepKey {
   switch (step) {
+    case "service":
+    case "intro":
     case "name":
       return "name";
     case "events":
@@ -516,6 +528,7 @@ type ClientPackage = {
   sessions?: PackageSession[];
   day_mode?: PackageDayMode;
   order: number;
+  role?: UserRole;
 };
 
 type StyleVariant = {
@@ -533,6 +546,8 @@ type ClientStyleCategory = {
   _id?: unknown;
   name: string;
   order: number;
+  role?: UserRole;
+  kind?: "style" | "look";
   variants: StyleVariant[];
 };
 
@@ -729,6 +744,7 @@ export default function ClientPage() {
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(
     null
   );
+  const [selectedService, setSelectedService] = useState<UserRole | null>(null);
   const [user, setUser] = useState<PublicProfile | null>(null);
   const [bookNowPending, setBookNowPending] = useState(false);
   const [bookNowError, setBookNowError] = useState<string | null>(null);
@@ -981,9 +997,23 @@ export default function ClientPage() {
     "full"
   );
   const sessionRoadDistancesRef = useRef(sessionRoadDistances);
+  const accountRoles = useMemo(() => getUserRoles(user), [user]);
+  const serviceRole =
+    accountRoles.length > 1 ? selectedService : (accountRoles[0] ?? null);
+  const offeredPackages = useMemo(
+    () =>
+      serviceRole
+        ? clientPackages.filter((pkg) =>
+            matchesServiceRole(pkg.role, serviceRole, accountRoles)
+          )
+        : accountRoles.length > 1
+          ? []
+          : clientPackages,
+    [clientPackages, serviceRole, accountRoles]
+  );
   const packages = useMemo(
-    () => toPackageOptions(clientPackages),
-    [clientPackages]
+    () => toPackageOptions(offeredPackages),
+    [offeredPackages]
   );
 
   const selectedEvent = useMemo(
@@ -1048,13 +1078,24 @@ export default function ClientPage() {
     !selectedTimeSlot ||
     isSlotTaken(selectedDate, selectedTimeSlot, bookedSlots, sessions);
 
-  const usesLooks = user?.role === "makeupartist";
+  const offeredStyles = useMemo(
+    () =>
+      serviceRole
+        ? styles.filter((style) =>
+            matchesServiceRole(style.role, serviceRole, accountRoles)
+          )
+        : accountRoles.length > 1
+          ? []
+          : styles,
+    [styles, serviceRole, accountRoles]
+  );
+  const usesLooks = roleUsesLooks(serviceRole);
   const styleExtrasOffered =
-    settings?.charge_by !== "style" && hasStyleExtras(styles);
+    settings?.charge_by !== "style" && hasStyleExtras(offeredStyles);
   // Charging by event: makeup artists' clients pick a look per session; others pick a style
   // only when some styles carry an extra charge.
   const showStyleStep =
-    styles.length > 0 &&
+    offeredStyles.length > 0 &&
     (settings?.charge_by === "style" || usesLooks || styleExtrasOffered);
 
   const stepOrder = useMemo(
@@ -1062,9 +1103,10 @@ export default function ClientPage() {
       buildStepOrder(
         showStyleStep,
         addOns.length > 0,
-        settings?.booking_requests === true
+        settings?.booking_requests === true,
+        accountRoles.length > 1
       ),
-    [showStyleStep, addOns, settings?.booking_requests]
+    [showStyleStep, addOns, settings?.booking_requests, accountRoles.length]
   );
 
   const styleText = usesLooks
@@ -1077,7 +1119,7 @@ export default function ClientPage() {
       }
     : {
         step: t.stepStyle,
-        choose: user?.role === "hairstylist" ? t.chooseHairstyle : t.chooseStyle,
+        choose: serviceRole === "hairstylist" ? t.chooseHairstyle : t.chooseStyle,
         helper: t.chooseStyleHelper,
         forSession: t.chooseStyleForSession,
         noneAvailable: t.noStylesAvailable,
@@ -1108,7 +1150,7 @@ export default function ClientPage() {
 
   const styleCategories = useMemo(
     () =>
-      [...styles]
+      [...offeredStyles]
         .sort((a, b) => a.order - b.order)
         .map((style) => {
           const id = normalizePackageId(style._id);
@@ -1127,7 +1169,7 @@ export default function ClientPage() {
           };
         })
         .filter((style) => style.id.length > 0),
-    [styles]
+    [offeredStyles]
   );
 
   const chargeBy = settings?.charge_by ?? "package";
@@ -1143,7 +1185,7 @@ export default function ClientPage() {
         const variantId = styleVariantBySessionKey[session.client_key];
         if (!variantId) return null;
 
-        const variant = resolveStyleVariant(variantId, styles);
+        const variant = resolveStyleVariant(variantId, offeredStyles);
         if (!variant) return null;
 
         const separatorIndex = variantId.lastIndexOf(":");
@@ -1174,7 +1216,7 @@ export default function ClientPage() {
   }, [
     sessions,
     styleVariantBySessionKey,
-    styles,
+    offeredStyles,
     hotDatePriceMap,
     settings?.morning_call,
   ]);
@@ -1183,19 +1225,19 @@ export default function ClientPage() {
     const labels: Record<string, string | undefined> = {};
     for (const session of sessions) {
       const variantId = styleVariantBySessionKey[session.client_key];
-      const variant = variantId ? resolveStyleVariant(variantId, styles) : null;
+      const variant = variantId ? resolveStyleVariant(variantId, offeredStyles) : null;
       if (variant) {
         labels[session.client_key] = `${variant.categoryName} — ${variant.name}`;
       }
     }
     return labels;
-  }, [sessions, styleVariantBySessionKey, styles]);
+  }, [sessions, styleVariantBySessionKey, offeredStyles]);
 
   const selectedStyleExtras = useMemo(() => {
     if (!styleExtrasOffered) return [];
     return sessions.flatMap((session) => {
       const variantId = styleVariantBySessionKey[session.client_key];
-      const variant = variantId ? resolveStyleVariant(variantId, styles) : null;
+      const variant = variantId ? resolveStyleVariant(variantId, offeredStyles) : null;
       if (!variant || variant.extraRm <= 0) return [];
       return [
         {
@@ -1207,7 +1249,7 @@ export default function ClientPage() {
         },
       ];
     });
-  }, [styleExtrasOffered, sessions, styleVariantBySessionKey, styles]);
+  }, [styleExtrasOffered, sessions, styleVariantBySessionKey, offeredStyles]);
 
   const allSessionsStyled =
     (chargeBy !== "style" && !showStyleStep) ||
@@ -1572,7 +1614,16 @@ export default function ClientPage() {
     setBookedSlots(data.booked_slots ?? []);
     setHotDates(data.hot_dates ?? []);
     setBlockedDates(data.blocked_dates ?? []);
-    setSelectedPackageId((current) => current ?? packageOptions[0]?.id ?? null);
+    const taggedRoles = new Set(
+      fetchedPackages
+        .map((pkg) => pkg.role)
+        .filter((role): role is UserRole => Boolean(role))
+    );
+    const severalServices =
+      getUserRoles(user).length > 1 || taggedRoles.size > 1;
+    setSelectedPackageId((current) =>
+      current ?? (severalServices ? null : (packageOptions[0]?.id ?? null))
+    );
     setStyleCategoryBySessionKey({});
     setStyleVariantBySessionKey({});
     setSelectedAddOnIds([]);
@@ -2114,12 +2165,13 @@ export default function ClientPage() {
           },
         })),
         packageIds: [selectedPackageId],
+        ...(serviceRole ? { serviceRole } : {}),
         addOns: selectedAddOnItems,
         sessions: sessions.map((session) => {
           const variantId = styleVariantBySessionKey[session.client_key];
           const styleSelection =
             (chargeBy === "style" || showStyleStep) && variantId
-              ? resolveStyleVariant(variantId, styles)
+              ? resolveStyleVariant(variantId, offeredStyles)
               : null;
 
           if (!styleSelection) {
@@ -2355,6 +2407,38 @@ export default function ClientPage() {
             }
             direction={stepDirectionRef.current}
           >
+          {step === "service" && (
+            <div className="flex min-h-full flex-col items-center justify-center gap-6 px-6 py-16">
+              <TextGenerateEffect
+                key={`${locale}-service`}
+                words={t.serviceQuestion}
+                className="w-full max-w-md text-center text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50"
+              />
+              <div className="flex w-full max-w-md flex-col gap-3">
+                {accountRoles.map((role) => (
+                  <Button
+                    key={role}
+                    type="button"
+                    size="lg"
+                    variant={selectedService === role ? "default" : "outline"}
+                    className="h-auto min-h-11 justify-center py-3 text-base"
+                    onClick={() => {
+                      if (role !== selectedService) {
+                        setSelectedPackageId(null);
+                        setStyleCategoryBySessionKey({});
+                        setStyleVariantBySessionKey({});
+                      }
+                      setSelectedService(role);
+                      goToNextStep();
+                    }}
+                  >
+                    {roleLabel(role, t)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {step === "name" && (
             <div className="relative flex w-full max-w-md flex-1 flex-col items-center justify-center">
               <div className="absolute bottom-[calc(50%+3rem)] flex w-full flex-col items-center px-6">
@@ -2783,10 +2867,7 @@ export default function ClientPage() {
                     <AlertDialogDescription>
                       {format(t.accommodationDescription, {
                         state: baseRegion ? getRegionLabel(baseRegion) : "",
-                        role: (user?.role
-                          ? roleLabel(user.role, t)
-                          : "stylist"
-                        ).toLowerCase(),
+                        role: (rolesLabel(user, t) ?? "stylist").toLowerCase(),
                       })}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
@@ -3301,7 +3382,7 @@ export default function ClientPage() {
           )}
           </div>
           </div>
-          {step !== "intro" && (
+          {step !== "intro" && step !== "service" && (
             <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-6 pt-3">
               <BookingStepBar scrolled={stepsScrolled}>
                 <Stepper value={progressValue} className="w-full px-4 sm:px-8">
@@ -3344,7 +3425,7 @@ export default function ClientPage() {
         <DraggableWhatsAppButton
           href={whatsappUrl}
           name={user.name?.trim() || user.username || t.stylist}
-          role={user.role ? roleLabel(user.role, t) : t.stylist}
+          role={rolesLabel(user, t) ?? t.stylist}
         />
       ) : null}
     </div>

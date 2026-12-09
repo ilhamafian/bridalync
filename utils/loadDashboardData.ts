@@ -26,6 +26,7 @@ import {
   type TimeSlot,
   type TravelSetting,
 } from "@/schemas/settingSchema";
+import { getUserRoles } from "@/schemas/roleSchema";
 import type { SessionUser } from "@/schemas/userSchema";
 import {
   buildClientBookingUrl,
@@ -126,6 +127,7 @@ function serializePackage(pkg: WithId<Package>): PackageItem {
     sessions: pkg.sessions,
     day_mode: pkg.day_mode,
     order: pkg.order,
+    ...(pkg.role ? { role: pkg.role } : {}),
   };
 }
 
@@ -134,6 +136,8 @@ function serializeStyle(style: CatalogStyle): StyleItem {
     _id: style._id,
     name: style.name,
     order: style.order,
+    ...(style.role ? { role: style.role } : {}),
+    kind: style.kind,
     variants: style.variants,
   };
 }
@@ -171,7 +175,7 @@ export async function loadDashboardData(
         { sort: { created_at: -1 } }
       ),
       new PackageModel().find({ user_id: userId }, { sort: { order: 1 } }),
-      loadStyleCatalog(userId, user.role),
+      loadStyleCatalog(userId, getUserRoles(user)),
       new AddOnModel().find({ user_id: userId }, { sort: { order: 1 } }),
       new SettingModel().findSettingsByUserId(userId),
       reviewModel.findByFreelancerUserId(userId, 100),
@@ -288,10 +292,13 @@ export async function loadDashboardData(
         regionPrices: pkg.region_prices,
         sessions: getEventSessions(pkg),
         dayMode: getEventDayMode(pkg),
+        ...(pkg.role ? { role: pkg.role } : {}),
       })),
       styles: styles.map((style) => ({
         _id: style._id,
         name: style.name,
+        ...(style.role ? { role: style.role } : {}),
+        kind: style.kind,
         variants: style.variants.map((variant) => ({
           name: variant.name,
           order: variant.order,
@@ -354,7 +361,8 @@ export async function loadDashboardData(
         username,
         mobile: user.mobile ?? "",
         country_code: user.country_code ?? "",
-        role: user.role ?? null,
+        role: getUserRoles(user)[0] ?? null,
+        roles: getUserRoles(user),
         profile_photo_url: user.profile_photo_url ?? "",
         bio: user.bio ?? "",
         social_links: {

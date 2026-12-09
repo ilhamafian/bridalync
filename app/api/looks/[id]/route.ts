@@ -4,10 +4,9 @@ import { WithId } from "mongodb";
 import { LookModel } from "@/models/Look";
 import { lookUpdateSchema, type Look } from "@/schemas/lookSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
+import { lookRoleForSave } from "@/utils/booking/catalogRoles";
 
 function serializeLook(look: WithId<Look>) {
   return {
@@ -16,12 +15,8 @@ function serializeLook(look: WithId<Look>) {
   };
 }
 
-async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding) || !usesLooks(user.role)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+async function getAuthorizedUser() {
+  return requireCatalogUser("looks");
 }
 
 async function getOwnedLook(id: string, userId: string) {
@@ -37,13 +32,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedLook(id, userId);
+    const existing = await getOwnedLook(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Look not found" }, 404);
     }
@@ -54,9 +49,14 @@ export async function PATCH(
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
+    const assigned = lookRoleForSave(auth.roles);
+    if (!assigned.ok) {
+      return createResponse({ error: assigned.error }, 400);
+    }
+
     await new LookModel().update(
       id,
-      parsed.data as Partial<Look>,
+      { ...parsed.data, role: assigned.role } as Partial<Look>,
       lookUpdateSchema
     );
 
@@ -76,13 +76,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedLook(id, userId);
+    const existing = await getOwnedLook(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Look not found" }, 404);
     }

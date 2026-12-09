@@ -52,12 +52,19 @@ import type {
   PackageDayMode,
   PackageSession,
 } from "@/schemas/packageSchema";
+import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import type { RegionId, RegionPrices } from "@/schemas/settingSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import { formatDeposit, formatRm } from "@/utils/booking/pricing";
 import { getRegionPriceRange, omitRegions } from "@/utils/booking/regions";
 import { getStyleExtraRm } from "@/utils/booking/styleExtras";
-import type { StyleTerms } from "@/utils/styleTerms";
+import {
+  accountUsesLooks,
+  accountUsesStyles,
+  catalogSettingsLabel,
+  getStyleTerms,
+  type StyleTerms,
+} from "@/utils/styleTerms";
 import {
   buildCatalogEditorHref,
   EVENTS_SETTINGS_HREF,
@@ -74,6 +81,8 @@ export type PackageItem = {
   region_prices?: RegionPrices;
   sessions?: PackageSession[];
   day_mode?: PackageDayMode;
+  /** Which role this event is for. Missing = the account's first role. */
+  role?: UserRole;
   order: number;
 };
 
@@ -81,6 +90,9 @@ export type StyleItem = {
   _id: string;
   name: string;
   order: number;
+  /** Which role this style or look is for. Missing = the account's first role. */
+  role?: UserRole;
+  kind?: "style" | "look";
   variants: {
     name: string;
     order: number;
@@ -106,6 +118,8 @@ export function toStyleItem(
     _id: raw._id,
     name: raw.name,
     order: raw.order,
+    ...(raw.role ? { role: raw.role } : {}),
+    ...(raw.kind ? { kind: raw.kind } : {}),
     variants: raw.variants.map(({ image_url, image_urls, ...variant }) => ({
       ...variant,
       image_urls: image_urls ?? (image_url ? [image_url] : []),
@@ -121,10 +135,11 @@ export type AddOnItem = {
   order: number;
 };
 
-type Tab = "packages" | "styles" | "addons";
+type Tab = "packages" | "styles" | "looks" | "addons";
 
 function parseTab(value: string | null): Tab {
-  return value === "styles" || value === "addons" ? value : "packages";
+  if (value === "styles" || value === "addons" || value === "looks") return value;
+  return "packages";
 }
 
 function buildEventsSettingsHref(tab: Tab): string {
@@ -316,6 +331,7 @@ export function PackagesManager({
   baseRegion = null,
   unservedRegions = [],
   styleTerms,
+  roles = [],
 }: {
   initialPackages: PackageItem[];
   initialStyles: StyleItem[];
@@ -330,6 +346,7 @@ export function PackagesManager({
   /** States the stylist doesn't serve; hidden from per-event state prices. */
   unservedRegions?: RegionId[];
   styleTerms: StyleTerms;
+  roles?: readonly UserRole[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -354,6 +371,23 @@ export function PackagesManager({
   const [savingShowAddOnPrices, setSavingShowAddOnPrices] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const openedEditorFromList = useRef(false);
+  const mixedCatalog = accountUsesLooks(roles) && accountUsesStyles(roles);
+  const styleItems = mixedCatalog
+    ? styles.filter((item) => item.kind !== "look")
+    : styles;
+  const lookItems = styles.filter((item) => item.kind === "look");
+  const activeTab = !mixedCatalog && tab === "looks" ? "styles" : tab;
+
+  function catalogApi(kind: StyleItem["kind"] | undefined) {
+    if (kind === "look" || (!kind && styleTerms.kind === "look")) return "/api/looks";
+    return "/api/styles";
+  }
+
+  function roleCaption(role: UserRole | undefined) {
+    if (roles.length < 2) return null;
+    const resolved = role ?? roles[0];
+    return resolved ? USER_ROLE_LABELS[resolved] : null;
+  }
 
   function setTab(next: Tab) {
     setTabState(next);
@@ -367,7 +401,9 @@ export function PackagesManager({
     id: string | null,
     duplicateId?: string
   ) {
-    setTab(type === "event" ? "packages" : "styles");
+    setTab(
+      type === "event" ? "packages" : tab === "looks" ? "looks" : "styles"
+    );
     setError(null);
     openedEditorFromList.current = true;
     router.push(buildCatalogEditorHref(type, id, duplicateId), { scroll: false });
@@ -439,8 +475,8 @@ export function PackagesManager({
   }
 
   function openCreateForTab() {
-    if (tab === "packages") openEditor("event", null);
-    else if (tab === "styles") openEditor("style", null);
+    if (activeTab === "packages") openEditor("event", null);
+    else if (activeTab === "styles" || activeTab === "looks") openEditor("style", null);
     else openAddOnSheet(null);
   }
 
@@ -482,12 +518,16 @@ export function PackagesManager({
       order: index,
     }));
 
-    setStyles(reordered);
+    const kind = reordered[0]?.kind ?? styleTerms.kind;
+    setStyles((current) => {
+      const ids = new Set(reordered.map((style) => style._id));
+      return [...current.filter((style) => !ids.has(style._id)), ...reordered];
+    });
     setReordering(true);
     setError(null);
 
     try {
-      const response = await fetch(`${styleTerms.apiPath}/reorder`, {
+      const response = await fetch(`${catalogApi(kind)}/reorder`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: reordered.map((style) => style._id) }),
@@ -495,16 +535,19 @@ export function PackagesManager({
 
       if (!response.ok) {
         setStyles(previous);
-        setError(`Failed to reorder ${styleTerms.many}.`);
+        setError(`Failed to reorder ${kind === "look" ? "looks" : styleTerms.many}.`);
         return;
       }
 
       const data = await response.json();
-      setStyles(
-        (data[`${styleTerms.kind}s`] as Parameters<typeof toStyleItem>[0][]).map(
-          toStyleItem
-        )
-      );
+      const responseKey = kind === "look" ? "looks" : "styles";
+      const saved = (
+        data[responseKey] as Parameters<typeof toStyleItem>[0][]
+      ).map((item) => ({ ...toStyleItem(item), kind }));
+      setStyles((current) => {
+        const ids = new Set(reordered.map((style) => style._id));
+        return [...current.filter((style) => !ids.has(style._id)), ...saved];
+      });
     } finally {
       setReordering(false);
     }
@@ -546,7 +589,7 @@ export function PackagesManager({
 
     const endpoint = {
       package: `/api/packages/${deleteTarget.id}`,
-      style: `${styleTerms.apiPath}/${deleteTarget.id}`,
+      style: `${catalogApi(styles.find((style) => style._id === deleteTarget.id)?.kind)}/${deleteTarget.id}`,
       addon: `/api/add-ons/${deleteTarget.id}`,
     }[deleteTarget.type];
 
@@ -594,7 +637,7 @@ export function PackagesManager({
         : [...current, saved];
       return next.sort((a, b) => a.order - b.order);
     });
-    closeEditorAndRefresh("styles");
+    closeEditorAndRefresh(saved.kind === "look" ? "looks" : "styles");
   }
 
   async function handleSaveAddOn() {
@@ -683,6 +726,7 @@ export function PackagesManager({
         baseRegion={baseRegion}
         unservedRegions={unservedRegions}
         styleTerms={styleTerms}
+        roles={roles}
         onSaved={handlePackageSaved}
       />
     );
@@ -713,7 +757,14 @@ export function PackagesManager({
         notFound={editor.id !== null && !style}
         nextOrder={styles.length}
         chargeBy={chargeBy}
-        styleTerms={styleTerms}
+        styleTerms={
+          (style ?? draft)?.kind === "look" || (!(style ?? draft) && tab === "looks")
+            ? getStyleTerms("makeupartist")
+            : mixedCatalog
+              ? getStyleTerms(roles.find((role) => role !== "makeupartist") ?? null)
+              : styleTerms
+        }
+        roles={roles}
         onSaved={handleStyleSaved}
       />
     );
@@ -724,7 +775,7 @@ export function PackagesManager({
       <div className="flex items-start justify-between gap-3">
         <section>
           <h2 className="text-xl font-semibold tracking-tight md:text-2xl">
-            Events & {styleTerms.many}
+            {roles.length > 0 ? catalogSettingsLabel(roles) : `Events & ${styleTerms.many}`}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Drag to reorder. Manage what clients can book from your profile.
@@ -735,11 +786,13 @@ export function PackagesManager({
           className="size-10 shrink-0 rounded-full"
           onClick={openCreateForTab}
           aria-label={
-            tab === "packages"
+            activeTab === "packages"
               ? "Add event"
-              : tab === "styles"
-                ? `Add ${styleTerms.one}`
-                : "Add add-on"
+              : activeTab === "looks"
+                ? "Add look"
+                : activeTab === "styles"
+                  ? `Add ${mixedCatalog ? "style" : styleTerms.one}`
+                  : "Add add-on"
           }
         >
           <IconPlus />
@@ -747,17 +800,27 @@ export function PackagesManager({
       </div>
 
       <Tabs
-        value={tab}
+        value={activeTab}
         onValueChange={(value) => setTab(value as Tab)}
         className="gap-3"
       >
-        <TabsList className="grid h-10! w-full grid-cols-3 bg-white/30 shadow-sm ring-1 ring-white/60 backdrop-blur-sm dark:bg-white/10 dark:ring-white/15">
+        <TabsList
+          className={cn(
+            "grid h-10! w-full bg-white/30 shadow-sm ring-1 ring-white/60 backdrop-blur-sm dark:bg-white/10 dark:ring-white/15",
+            mixedCatalog ? "grid-cols-4" : "grid-cols-3"
+          )}
+        >
           <TabsTrigger value="packages" className="text-sm">
             Events
           </TabsTrigger>
           <TabsTrigger value="styles" className="text-sm">
-            {styleTerms.Many}
+            {mixedCatalog ? "Styles" : styleTerms.Many}
           </TabsTrigger>
+          {mixedCatalog ? (
+            <TabsTrigger value="looks" className="text-sm">
+              Looks
+            </TabsTrigger>
+          ) : null}
           <TabsTrigger value="addons" className="text-sm">
             Add-ons
           </TabsTrigger>
@@ -783,15 +846,20 @@ export function PackagesManager({
                 <CatalogItemCard
                   icon={IconPackage}
                   title={pkg.name}
-                  description={describeEventPrice(
-                    pkg,
-                    chargeBy,
-                    regionPricesPerEvent,
-                    unservedRegions,
-                    styleTerms,
-                    hybridTravel,
-                    baseRegion
-                  )}
+                  description={[
+                    roleCaption(pkg.role),
+                    describeEventPrice(
+                      pkg,
+                      chargeBy,
+                      regionPricesPerEvent,
+                      unservedRegions,
+                      styleTerms,
+                      hybridTravel,
+                      baseRegion
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   footer={describeEventSessions(pkg)}
                   onEdit={() => openEditor("event", pkg._id)}
                   onDuplicate={() => openEditor("event", null, pkg._id)}
@@ -809,14 +877,14 @@ export function PackagesManager({
         </TabsContent>
 
         <TabsContent value="styles" className="@container/catalog mt-0">
-          {styles.length === 0 ? (
+          {styleItems.length === 0 ? (
             <EmptyCard>
-              No {styleTerms.many} yet. Tap + to add your first{" "}
-              {styleTerms.one} category.
+              No {mixedCatalog ? "styles" : styleTerms.many} yet. Tap + to add
+              your first {mixedCatalog ? "style" : styleTerms.one} category.
             </EmptyCard>
           ) : (
             <SortableList
-              items={styles}
+              items={styleItems}
               getItemId={(style) => style._id}
               onReorder={handleReorderStyles}
               disabled={reordering}
@@ -827,9 +895,14 @@ export function PackagesManager({
                 <CatalogItemCard
                   icon={IconSparkles}
                   title={style.name}
-                  description={`${style.variants.length} variant${
-                    style.variants.length === 1 ? "" : "s"
-                  }`}
+                  description={[
+                    roleCaption(style.role),
+                    `${style.variants.length} variant${
+                      style.variants.length === 1 ? "" : "s"
+                    }`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   onEdit={() => openEditor("style", style._id)}
                   onDuplicate={() => openEditor("style", null, style._id)}
                   onDelete={() =>
@@ -890,6 +963,47 @@ export function PackagesManager({
             />
           )}
         </TabsContent>
+
+        {mixedCatalog ? (
+          <TabsContent value="looks" className="@container/catalog mt-0">
+            {lookItems.length === 0 ? (
+              <EmptyCard>No looks yet. Tap + to add your first look.</EmptyCard>
+            ) : (
+              <SortableList
+                items={lookItems}
+                getItemId={(style) => style._id}
+                onReorder={handleReorderStyles}
+                disabled={reordering}
+                handleClassName="mt-4"
+                grid
+                className="@2xl/catalog:grid-cols-2"
+                renderItem={(style) => (
+                  <CatalogItemCard
+                    icon={IconSparkles}
+                    title={style.name}
+                    description={[
+                      roleCaption(style.role ?? "makeupartist"),
+                      `${style.variants.length} variant${
+                        style.variants.length === 1 ? "" : "s"
+                      }`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    onEdit={() => openEditor("style", style._id)}
+                    onDuplicate={() => openEditor("style", null, style._id)}
+                    onDelete={() =>
+                      setDeleteTarget({
+                        type: "style",
+                        id: style._id,
+                        name: style.name,
+                      })
+                    }
+                  />
+                )}
+              />
+            )}
+          </TabsContent>
+        ) : null}
 
         <TabsContent value="addons" className="@container/catalog mt-0 flex flex-col gap-3">
           <SettingsSection title="Add-on prices">

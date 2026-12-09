@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { UserModel } from "@/models/User";
 import { toIdString } from "@/schemas/objectId";
+import { getUserRoles } from "@/schemas/roleSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { loadPublicBookingCatalog } from "@/utils/booking/publicCatalog.server";
 
@@ -22,7 +23,8 @@ export async function GET(
     const catalog = await loadPublicBookingCatalog(
       toIdString(user._id),
       user.role,
-      request.nextUrl.searchParams.get("excludeBooking")
+      request.nextUrl.searchParams.get("excludeBooking"),
+      getUserRoles(user)
     );
     if (!catalog) {
       return createResponse({ error: "Settings not found" }, 404);

@@ -20,6 +20,8 @@ export type ScheduleItem = {
   /** Headcount when more than one person shares the booking. */
   pax?: number;
   packageName: string;
+  /** Set when the account offers more than one service. */
+  serviceRole?: Booking["serviceRole"];
   sessionName: string;
   date: string;
   startTime: string;
@@ -179,6 +181,7 @@ export function flattenScheduleItems(
         clientName: booking.contact.name,
         ...(booking.pax && booking.pax > 1 ? { pax: booking.pax } : {}),
         packageName: booking.packageNames,
+        ...(booking.serviceRole ? { serviceRole: booking.serviceRole } : {}),
         sessionName: session.name,
         date: session.date,
         startTime: session.time_slot.startTime,

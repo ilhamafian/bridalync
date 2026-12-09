@@ -2,10 +2,7 @@ import { NextRequest } from "next/server";
 import { ZodSchema } from "zod";
 import Stripe from "stripe";
 
-import { AddOnModel } from "@/models/AddOn";
-import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
-import { StyleModel } from "@/models/Style";
 import { UserModel } from "@/models/User";
 import {
   getOnboardingResumeStep,
@@ -15,16 +12,14 @@ import {
   type OnboardingStepRequest,
   type UpdateUser,
   type User,
-  type UserRole,
+  getUserRoles,
 } from "@/schemas/userSchema";
-import { addOnSchema } from "@/schemas/addOnSchema";
-import { packageSchema } from "@/schemas/packageSchema";
-import { styleSchema } from "@/schemas/styleSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
 import { toIdString } from "@/schemas/objectId";
 import { settingSchema, getDefaultTimeSlots, type TravelSetting } from "@/schemas/settingSchema";
 import { getAppUrl } from "@/utils/appUrl";
+import { syncRoleCatalog } from "@/utils/booking/defaultCatalog.server";
 import {
   refreshSession,
   updateOnboardingProgress,
@@ -34,93 +29,6 @@ import {
   createOnboardingAccountLink,
   ensureStripeAccountId,
 } from "@/utils/stripe/connect";
-
-const MUA_PACKAGES = [
-  { name: "Nikah", price: 800, deposit: 250, order: 0 },
-  { name: "Sanding", price: 800, deposit: 250, order: 1 },
-  { name: "Tunang", price: 450, deposit: 150, order: 2 },
-  { name: "Konvo", price: 450, deposit: 150, order: 3 },
-  { name: "Photoshoot", price: 450, deposit: 150, order: 4 },
-  { name: "Trial Makeup", price: 600, deposit: 200, order: 5 },
-] as const;
-
-const BRIDE_ASSISTANT_PACKAGES = MUA_PACKAGES.filter(
-  (pkg) => pkg.name !== "Trial Makeup"
-);
-
-const HS_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Hijab", order: 4 },
-] as const;
-
-const HAIR_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Hair", order: 4 },
-] as const;
-
-const GROOM_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Groom", order: 4 },
-] as const;
-
-const STYLES = [
-  {
-    name: "SHAWL",
-    order: 0,
-    variants: [{ name: "Neat & Clean Shawl", order: 0 , price: 200, deposit: 50}, { name:"Flowy Shawl (No Draping)", order: 1 , price: 200, deposit: 50}, { name: "Flowy Shawl (Chest Covered)", order: 2 , price: 230, deposit: 50}, { name: "Baby Turkish", order: 3 , price: 230, deposit: 50}],
-  },
-  {
-    name: "BAWAL",
-    order: 1,
-    variants: [{ name: "Neat Bawal", order: 0 , price: 200, deposit: 50}, { name: "Bawal Drape", order: 1 , price: 230, deposit: 50}],
-  },
-  {
-    name: "Turkish",
-    order: 2,
-    variants: [{ name: "Turkish Net", order: 0 , price: 400, deposit: 100}],
-  }
-] as const;
-
-const HAIR_STYLES = [
-  {
-    name: "Hair Up",
-    order: 0,
-    variants: [{ name: "Hair Up", order: 0, price: 200, deposit: 50 }],
-  },
-  {
-    name: "Hair Down",
-    order: 1,
-    variants: [{ name: "Hair Down", order: 0, price: 200, deposit: 50 }],
-  },
-  {
-    name: "Pageant",
-    order: 2,
-    variants: [{ name: "Pageant", order: 0, price: 200, deposit: 50 }],
-  },
-] as const;
-
-const ADD_ONS = [
-  {
-    name: "Gandik & Sanggul Lintang Setting",
-    order: 0,
-    price: 30,
-  },
-  {
-    name: "Jahit Accessories Baju",
-    order: 1,
-    price: 30,
-
-  }
-] as const;
 
 function buildStripeConnectStatus(user: {
   stripe_account_id?: string;
@@ -154,103 +62,6 @@ function buildTravelSetting(
     : { ...rest, long_distance_rate_per_km: longDistanceRate };
 }
 
-async function seedPackages(
-  userId: string,
-  packages: readonly Record<string, unknown>[]
-) {
-  const packageModel = new PackageModel();
-  const existing = await packageModel.findOne({ user_id: userId } as never);
-
-  if (!existing) {
-    await Promise.all(
-      packages.map((pkg) =>
-        packageModel.create(
-          packageSchema.parse({
-            user_id: userId,
-            ...pkg,
-          })
-        )
-      )
-    );
-  }
-}
-
-async function seedStyles(
-  userId: string,
-  styles: readonly (typeof STYLES)[number][] | readonly (typeof HAIR_STYLES)[number][]
-) {
-  const styleModel = new StyleModel();
-  const existing = await styleModel.findOne({ user_id: userId } as never);
-
-  if (!existing) {
-    await Promise.all(
-      styles.map((style) =>
-        styleModel.create(
-          styleSchema.parse({
-            user_id: userId,
-            ...style,
-          })
-        )
-      )
-    );
-  }
-}
-
-async function seedAddOns(userId: string) {
-  const addOnModel = new AddOnModel();
-  const existing = await addOnModel.findOne({ user_id: userId } as never);
-
-  if (!existing) {
-    await Promise.all(
-      ADD_ONS.map((addOn) =>
-        addOnModel.create(
-          addOnSchema.parse({
-            user_id: userId,
-            ...addOn,
-          })
-        )
-      )
-    );
-  }
-}
-
-function defaultPackagesForRole(role: UserRole | undefined) {
-  switch (role) {
-    case "brideassistant":
-      return BRIDE_ASSISTANT_PACKAGES;
-    case "hairstylist":
-      return HAIR_PACKAGES;
-    case "groomstylist":
-      return GROOM_PACKAGES;
-    case "hijabstylist":
-      return HS_PACKAGES;
-    default:
-      return MUA_PACKAGES;
-  }
-}
-
-async function ensureDefaultCatalog(
-  userId: string,
-  role: UserRole | undefined
-) {
-  const hairstylist = role === "hairstylist";
-  // The catalog follows the role. Choosing By state only changes `charge_by`
-  // to event; hijab stylists and hairstylists still start with their styles.
-  await Promise.all([
-    seedPackages(userId, defaultPackagesForRole(role)),
-    role === "hijabstylist" || hairstylist
-      ? seedStyles(userId, hairstylist ? HAIR_STYLES : STYLES)
-      : Promise.resolve(),
-    role === "hijabstylist" || hairstylist || role === "groomstylist"
-      ? seedAddOns(userId)
-      : Promise.resolve(),
-  ]);
-
-  await updateOnboardingProgress(userId, {
-    createdFirstPackage: true,
-  });
-}
-
 export async function GET() {
   try {
     const user = await getSessionUser();
@@ -264,7 +75,8 @@ export async function GET() {
       user.onboarding?.congfigureTravelSettings &&
       !user.onboarding.createdFirstPackage
     ) {
-      await ensureDefaultCatalog(userId, user.role);
+      await syncRoleCatalog(userId, [], getUserRoles(user));
+      await updateOnboardingProgress(userId, { createdFirstPackage: true });
       const refreshedUser = await refreshSession(userId);
       if (refreshedUser) {
         return createResponse(
@@ -317,17 +129,14 @@ export async function POST(req: NextRequest) {
 
     switch (stepData.step) {
       case "role_travel": {
-        const { role, travel } = stepData;
+        const travel = stepData.travel;
+        const roles = stepData.roles?.length ? stepData.roles : [stepData.role];
         const chargeByState =
           travel.enabled &&
           (travel.mode === "region" || travel.mode === "hybrid");
         const charge_by = chargeByState ? "package" : stepData.charge_by;
 
-        await new UserModel().update(
-          userId,
-          { role } as Partial<User>,
-          updateUserSchema as ZodSchema<Partial<User>>
-        );
+        await new UserModel().setRoles(userId, roles);
 
         await updateOnboardingProgress(userId, {
           initial_onboarding: true,
@@ -347,7 +156,8 @@ export async function POST(req: NextRequest) {
           })
         );
 
-        await ensureDefaultCatalog(userId, role);
+        await syncRoleCatalog(userId, [], roles);
+        await updateOnboardingProgress(userId, { createdFirstPackage: true });
         await refreshSession(userId);
         return createResponse({ ok: true }, 200);
       }

@@ -6,6 +6,8 @@ import { hotDateModel } from "@/models/HotDate";
 import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
 import { publicSettingSchema } from "@/schemas/settingSchema";
+import { getUserRoles, isCatalogRoleOffered } from "@/schemas/roleSchema";
+import type { UserRole } from "@/schemas/roleSchema";
 import type { User } from "@/schemas/userSchema";
 import { toPublicBlockedSlot } from "@/utils/booking/availability.server";
 import {
@@ -21,13 +23,14 @@ import { toHotDateLookup } from "@/utils/booking/hotDates";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
 import { hasStyleExtras } from "@/utils/booking/styleExtras";
 import { getTravelBufferDateKeys } from "@/utils/booking/travelBuffer";
-import { usesLooks } from "@/utils/styleTerms";
+import { accountUsesLooks } from "@/utils/styleTerms";
 
 /** Events, styles, slots and the rest of the public booking wizard. Null when settings are missing. */
 export async function loadPublicBookingCatalog(
   userId: string,
   role: User["role"] | null | undefined,
-  excludeBooking: string | null
+  excludeBooking: string | null,
+  roles?: readonly UserRole[] | null
 ) {
   const settings = await new SettingModel().findSettingsByUserId(userId);
   if (!settings) return null;
@@ -39,9 +42,10 @@ export async function loadPublicBookingCatalog(
   });
 
   const chargeBy = publicSettings.charge_by ?? "package";
+  const accountRoles = getUserRoles({ roles, role });
   const [packages, catalog, addOns, bookings] = await Promise.all([
     new PackageModel().getPackagesByUserId(userId),
-    loadStyleCatalog(userId, role),
+    loadStyleCatalog(userId, accountRoles),
     new AddOnModel().getAddOnsByUserId(userId),
     bookingModel.find({
       freelancerUserId: userId,
@@ -50,10 +54,12 @@ export async function loadPublicBookingCatalog(
   ]);
 
   // Charging by event, styles are only offered when some carry an extra charge (looks always).
-  const styles =
-    chargeBy === "style" || usesLooks(role) || hasStyleExtras(catalog)
-      ? catalog
-      : [];
+  const styleItems = catalog.filter((item) => item.kind === "style");
+  const lookItems = catalog.filter((item) => item.kind === "look");
+  const offerStyles = chargeBy === "style" || hasStyleExtras(styleItems);
+  const offerLooks = accountUsesLooks(accountRoles);
+  const styles = [...(offerStyles ? styleItems : []), ...(offerLooks ? lookItems : [])]
+    .filter((item) => isCatalogRoleOffered(item.role, accountRoles));
 
   // The client date editor passes its own booking so that slot and its travel days stay open.
   const slotBookings = excludeBooking
@@ -89,7 +95,9 @@ export async function loadPublicBookingCatalog(
   ];
 
   return {
-    packages: packages ?? [],
+    packages: (packages ?? []).filter((pkg) =>
+      isCatalogRoleOffered(pkg.role, accountRoles)
+    ),
     styles,
     add_ons: addOns ?? [],
     settings: publicSettings,

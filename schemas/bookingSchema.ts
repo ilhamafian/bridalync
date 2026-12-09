@@ -6,6 +6,7 @@ import {
   clientDetailsInputSchema,
 } from "@/schemas/clientInfoSchema";
 import { depositTypeSchema, packageDayModeSchema } from "@/schemas/packageSchema";
+import { userRoleSchema } from "@/schemas/roleSchema";
 import { sessionSchema } from "@/schemas/sessionSchema";
 import {
   type ManualTransferDetails,
@@ -179,6 +180,8 @@ export const bookingSchema = z.object({
   clientDetails: bookingClientDetailsSchema.nullish(),
   packageIds: z.array(z.string()).default([]),
   packageNames: z.string(),
+  /** Which role the client booked. Required for new bookings when the account offers two. */
+  serviceRole: userRoleSchema.optional(),
   /** Set for an Others booking: a one-off event that isn't in the catalog. */
   customEvent: customEventSchema.nullish(),
   /** Add-ons typed on an Others (or any manual) booking, priced as entered rather than from the catalog. */
@@ -310,6 +313,8 @@ export const createBookingRequestSchema = z
     /** Booker-only fallback when `party` is omitted. */
     clientDetails: clientDetailsInputSchema.optional(),
     packageIds: z.array(z.string()).min(1),
+    /** Required when the freelancer offers two roles. */
+    serviceRole: userRoleSchema.optional(),
     addOns: z.array(bookingLineItemInputSchema).default([]),
     /** Clients must give every session a ready-by time. */
     sessions: z
@@ -457,6 +462,8 @@ const manualBookingInputObjectSchema = z.object({
   party: z.array(partyMemberInputSchema).max(MAX_BOOKING_PAX).optional(),
   /** Empty when `customEvent` is set. */
   packageIds: z.array(z.string()).default([]),
+  /** Required when the freelancer offers two roles, including Others bookings. */
+  serviceRole: userRoleSchema.optional(),
   /** One-off event. When set, `packageIds` is ignored. */
   customEvent: customEventSchema.nullish(),
   customAddOns: z.array(customAddOnSchema).default([]),

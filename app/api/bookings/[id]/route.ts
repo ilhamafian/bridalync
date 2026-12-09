@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { SettingModel } from "@/models/Setting";
+import { UserModel } from "@/models/User";
 import {
   deleteBooking,
   getBookingById,
@@ -15,6 +16,7 @@ import {
   type Booking,
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
+import { getUserRoles } from "@/schemas/roleSchema";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -29,6 +31,7 @@ import {
   type BookingQuotationInput,
 } from "@/utils/booking/createBooking";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
+import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { normalizeSessionDate } from "@/utils/booking/availability";
 import {
   buildImportedPayment,
@@ -367,6 +370,37 @@ export async function PATCH(
           updatePayload.balancePaidRm = built.payment.balancePaidRm;
         }
         unset.push(...built.payment.unset);
+      }
+
+      if (data.serviceRole) {
+        updatePayload.serviceRole = data.serviceRole;
+      }
+      const serviceTouched =
+        data.serviceRole !== undefined ||
+        data.packageIds !== undefined ||
+        data.sessions !== undefined ||
+        data.customEvent !== undefined;
+      if (serviceTouched) {
+        const owner = await new UserModel().findById(userId);
+        if (owner) {
+          const customEvent = data.customEvent
+            ? true
+            : data.packageIds && data.packageIds.length > 0
+              ? false
+              : Boolean(existing.customEvent);
+          const serviceError = await bookingServiceError({
+            accountRoles: getUserRoles(owner),
+            serviceRole: data.serviceRole ?? existing.serviceRole,
+            packageId: customEvent
+              ? null
+              : (data.packageIds ?? existing.packageIds)[0],
+            styleIds: data.sessions?.map((session) => session.style?.id),
+            customEvent,
+          });
+          if (serviceError) {
+            return createResponse({ error: serviceError }, 400);
+          }
+        }
       }
 
       const updated = await updateDashboardBooking(id, updatePayload, { unset });

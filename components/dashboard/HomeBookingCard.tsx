@@ -5,6 +5,7 @@ import { IconMapPin } from "@tabler/icons-react";
 import { NavigateButton } from "@/components/dashboard/NavigateButton";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { USER_ROLE_LABELS } from "@/schemas/roleSchema";
 import { formatLocationAddress } from "@/utils/session";
 import {
   scheduleStatusLabel,
@@ -75,6 +76,7 @@ export function HomeBookingCard({
             ) : null}
           </p>
           <p className="truncate text-xs text-muted-foreground">
+            {item.serviceRole ? `${USER_ROLE_LABELS[item.serviceRole]} · ` : null}
             {item.packageName}
             {item.sessionName ? ` · ${item.sessionName}` : ""}
           </p>

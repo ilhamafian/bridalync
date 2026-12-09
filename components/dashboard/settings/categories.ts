@@ -17,8 +17,14 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 
+import type { UserRole } from "@/schemas/roleSchema";
 import type { SettingsCategory } from "@/utils/dashboardShell";
-import type { StyleTerms } from "@/utils/styleTerms";
+import {
+  accountUsesLooks,
+  accountUsesStyles,
+  catalogSettingsLabel,
+  type StyleTerms,
+} from "@/utils/styleTerms";
 
 export const SETTINGS_GROUPS: { title: string; categories: SettingsCategory[] }[] = [
   {
@@ -127,17 +133,25 @@ export const SETTINGS_CATEGORY_META: Record<
 /** `SETTINGS_CATEGORY_META` with "style" wording swapped for the user's role (makeup artists say "look"). */
 export function getSettingsCategoryMeta(
   category: SettingsCategory,
-  styleTerms: StyleTerms
+  styleTerms: StyleTerms,
+  roles: readonly UserRole[] = []
 ) {
   const meta = SETTINGS_CATEGORY_META[category];
   if (category === "pricing-model") {
+    const pricedAs =
+      accountUsesLooks(roles) && accountUsesStyles(roles)
+        ? "style or look"
+        : styleTerms.one;
     return {
       ...meta,
-      description: `Your role, and whether you charge clients by event or by ${styleTerms.one}.`,
+      description: `Your roles, and whether you charge clients by event or by ${pricedAs}.`,
     };
   }
   if (category === "events") {
-    return { ...meta, label: `Events & ${styleTerms.many}` };
+    return {
+      ...meta,
+      label: roles.length ? catalogSettingsLabel(roles) : `Events & ${styleTerms.many}`,
+    };
   }
   return meta;
 }

@@ -5,10 +5,8 @@ import { LookModel } from "@/models/Look";
 import { reorderSchema } from "@/schemas/catalogSchema";
 import { lookUpdateSchema, type Look } from "@/schemas/lookSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
 
 function serializeLook(look: WithId<Look>) {
   return {
@@ -18,11 +16,8 @@ function serializeLook(look: WithId<Look>) {
 }
 
 async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding) || !usesLooks(user.role)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+  const auth = await requireCatalogUser("looks");
+  return auth?.userId ?? null;
 }
 
 export async function POST(req: NextRequest) {

@@ -6,6 +6,7 @@ import {
   type CreateBookingRequest,
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
+import { getUserRoles } from "@/schemas/roleSchema";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -15,6 +16,7 @@ import {
   resolveOptionalInstagram,
 } from "@/utils/booking/clientInfo";
 import { resolveBookingQuotation } from "@/utils/booking/createBooking";
+import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
 import { scheduleBookingCalendarSync } from "@/utils/google/syncBookingCalendar";
 
@@ -93,6 +95,17 @@ export async function POST(req: NextRequest) {
       paymentOption: data.paymentOption,
     };
 
+    const serviceError = await bookingServiceError({
+      accountRoles: getUserRoles(user),
+      serviceRole: data.serviceRole,
+      packageId: data.customEvent ? null : data.packageIds[0],
+      styleIds: data.sessions.map((session) => session.style?.id),
+      customEvent: Boolean(data.customEvent),
+    });
+    if (serviceError) {
+      return createResponse({ error: serviceError }, 400);
+    }
+
     try {
       await assertSessionsAvailable(userId, data.sessions);
     } catch (error) {
@@ -121,6 +134,7 @@ export async function POST(req: NextRequest) {
         ? { clientDetails: partyResult.clientDetails }
         : {}),
       packageIds: data.customEvent ? [] : data.packageIds,
+      ...(data.serviceRole ? { serviceRole: data.serviceRole } : {}),
       packageNames,
       ...(data.customEvent ? { customEvent: data.customEvent } : {}),
       ...(data.customAddOns.length > 0

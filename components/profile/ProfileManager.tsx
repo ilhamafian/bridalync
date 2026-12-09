@@ -31,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BIO_MAX_LENGTH } from "@/schemas/bio";
-import type { UserRole } from "@/schemas/roleSchema";
+import { formatRoleList, getUserRoles, type UserRole } from "@/schemas/roleSchema";
 import { buildProfilePreviewUrl, formatAppHost } from "@/utils/appUrl";
 import { compressImageFile } from "@/utils/image/compressClient";
 import { formatWhatsAppDisplay } from "@/utils/socialLinks";
@@ -56,6 +56,8 @@ export type ProfileItem = {
   mobile: string;
   country_code: string;
   role: UserRole | null;
+  /** One or two roles. Missing on older payloads = `[role]`. */
+  roles?: UserRole[];
   profile_photo_url: string;
   bio: string;
   social_links: ProfileSocialLinks;
@@ -85,14 +87,6 @@ const inputClassName = cn(
   "placeholder:text-muted-foreground",
   "outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 );
-
-const roleLabel: Record<UserRole, string> = {
-  hijabstylist: "Hijab stylist",
-  groomstylist: "Groom stylist",
-  hairstylist: "Hairstylist",
-  makeupartist: "Makeup artist",
-  brideassistant: "Bride assistant",
-};
 
 function Field({
   label,
@@ -698,10 +692,10 @@ export function ProfileManager({
               description="Used for sign-in and can't be changed here"
             />
           </div>
-          {profile.role ? (
+          {getUserRoles(profile).length > 0 ? (
             <div className={cn(settingsRowClassName, "hover:bg-transparent dark:hover:bg-transparent")}>
               <IconBadge icon={IconBriefcase} />
-              <RowText title={roleLabel[profile.role]} description="Role" />
+              <RowText title={formatRoleList(getUserRoles(profile))} description="Role" />
             </div>
           ) : null}
         </SettingsList>

@@ -8,7 +8,7 @@ import { BookingRequestSettings } from "@/components/dashboard/settings/BookingR
 import { ClientInfoSettings } from "@/components/dashboard/settings/ClientInfoSettings";
 import { getSettingsCategoryMeta } from "@/components/dashboard/settings/categories";
 import { usePaymentMethod } from "@/components/dashboard/PaymentMethodProvider";
-import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
+import { useAccountRoles, useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { CalendarSyncSettings } from "@/components/dashboard/settings/CalendarSyncSettings";
 import { DeleteAccountSettings } from "@/components/dashboard/settings/DeleteAccountSettings";
 import { NavigationSettings } from "@/components/dashboard/settings/NavigationSettings";
@@ -38,14 +38,17 @@ export function SettingsCategoryPage({
   packages,
   email,
   role,
+  roles,
 }: {
   category: SettingsCategory | null;
   settings: DashboardData["settings"];
   packages: DashboardData["packages"];
   email: string;
   role: UserRole | null;
+  roles?: readonly UserRole[];
 }) {
   const styleTerms = useStyleTerms();
+  const accountRoles = useAccountRoles();
   const { setPaymentMethod } = usePaymentMethod();
   const [chargeBy, setChargeBy] = useState(packages.chargeBy);
   const [travel, setTravel] = useState(settings.initialSettings.travel);
@@ -54,7 +57,9 @@ export function SettingsCategoryPage({
   const regionPricesPerEvent = travelKind === "region_per_event";
   const hybridTravel = travelKind === "hybrid";
   const unservedRegions = useMemo(() => getUnservedRegions(travel), [travel]);
-  const meta = category ? getSettingsCategoryMeta(category, styleTerms) : null;
+  const meta = category
+    ? getSettingsCategoryMeta(category, styleTerms, roles ?? accountRoles)
+    : null;
   const isPackages = category === "events";
   const isCatalogEditor = getCatalogEditorTarget(usePathname()) !== null;
 
@@ -95,6 +100,7 @@ export function SettingsCategoryPage({
             baseRegion={travel.base_region ?? null}
             unservedRegions={unservedRegions}
             styleTerms={styleTerms}
+            roles={roles ?? accountRoles}
           />
         </div>
 
@@ -107,6 +113,7 @@ export function SettingsCategoryPage({
               hasStripeAccount={settings.hasStripeAccount}
               freelancerName={settings.freelancerName}
               initialRole={role}
+              initialRoles={roles}
               onChargeByChange={setChargeBy}
               onTravelChange={setTravel}
               onPaymentMethodChange={setPaymentMethod}

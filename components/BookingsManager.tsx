@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 
 import { BackButton } from "@/components/dashboard/BackButton";
+import { USER_ROLE_LABELS } from "@/schemas/roleSchema";
 import { GlassCard } from "@/components/dashboard/GlassCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -617,6 +618,9 @@ export function BookingsManager({
                         ) : null}
                       </div>
                       <CardDescription className="mt-1">
+                        {booking.serviceRole
+                          ? `${USER_ROLE_LABELS[booking.serviceRole]} · `
+                          : null}
                         {booking.packageNames}
                       </CardDescription>
                       {reviewHint ? (
