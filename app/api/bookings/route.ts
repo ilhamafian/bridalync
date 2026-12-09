@@ -13,12 +13,11 @@ import {
   resolveBookingQuotation,
   resolveFreelancerForBooking,
 } from "@/utils/booking/createBooking";
-import { hasStyleExtras } from "@/utils/booking/styleExtras";
+import { requiresEventStyleChoice } from "@/utils/booking/styleExtras";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
 import { getUserRoles, matchesServiceRole } from "@/schemas/roleSchema";
 import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { getBookingById, markBookingPaymentFailed } from "@/utils/bookings";
-import { usesLooks } from "@/utils/styleTerms";
 import { prepareFileForUpload } from "@/utils/image/upload";
 import { RECEIPT_ALLOWED_TYPES } from "@/utils/payment/manualTransfer";
 import { notifyNewClientBooking } from "@/utils/push/bookingNotifications";
@@ -195,10 +194,10 @@ export async function POST(req: NextRequest) {
             matchesServiceRole(style.role, serviceRole, accountRoles)
         )
       : catalog;
-    // Charging by event, clients still pick a look (makeup artists) or a style once some carry an extra.
+    // Charging by event, clients still pick a look, a hairstyle, or a style once some carry an extra.
     const requireSessionStyle =
       data.sessions.some((session) => !session.style) &&
-      (usesLooks(serviceRole) || hasStyleExtras(serviceStyles));
+      requiresEventStyleChoice(serviceRole, serviceStyles);
 
     const { invoice, packageNames, sessions, dayMode, paymentOption } =
       await resolveBookingQuotation(

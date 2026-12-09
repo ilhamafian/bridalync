@@ -742,9 +742,16 @@ export function parseArrowNotes(text, { openingYear }) {
 
     const foundPhone = takePhone(placeText);
     const foundPrice = takePrice(foundPhone.rest);
-    const located = classifyPlace(foundPrice.rest);
+    let placeSource = foundPrice.rest;
+    let aside = null;
+    const asideMatch = placeSource.match(/^(.*?)\s*\|\s+(.+)$/);
+    if (asideMatch) {
+      placeSource = asideMatch[1].trim();
+      aside = asideMatch[2].trim();
+    }
+    const located = classifyPlace(placeSource);
     if (located.warning) warnings.push(located.warning);
-    const extra = located.place ? "" : cleanNote(foundPrice.rest.replace(/\btbc\b/i, ""));
+    const extra = located.place ? "" : cleanNote(placeSource.replace(/\btbc\b/i, ""));
 
     const row = {
       raw: line,
@@ -764,7 +771,7 @@ export function parseArrowNotes(text, { openingYear }) {
       mobile: foundPhone.phone?.mobile ?? null,
       countryCode: foundPhone.phone?.countryCode ?? null,
       priceNote: foundPrice.price,
-      extraNote: extra || null,
+      extraNote: [extra, aside].filter(Boolean).join("; ") || null,
       warnings,
     };
     rows.push(row);
@@ -988,6 +995,23 @@ function assertArrowSamples() {
   const kept = [{ dateKey: "2026-12-12", name: "Aina", start: "04:00", end: "05:00", warnings: [] }];
   if (assignTimes(kept, 120, "06:00").length || kept[0].end !== "05:00") {
     throw new Error("A preset end time was replaced");
+  }
+
+  const noted = parseArrowNotes(
+    "19/12/26 - 7:00AM ▶️ Intan :: Nikah ➡️ Glenmarie, Shah Alam RM300 | pending 150",
+    { openingYear: 2026 }
+  );
+  if (noted.errors.length) throw new Error(noted.errors.join("; "));
+  const intan = noted.rows[0];
+  if (
+    intan?.name !== "Intan" ||
+    intan.eventName !== "Nikah" ||
+    intan.place !== "Glenmarie, Shah Alam" ||
+    intan.priceNote !== 300 ||
+    intan.extraNote !== "pending 150" ||
+    intan.dateKey !== "2026-12-19"
+  ) {
+    throw new Error("A place note after the price was misread");
   }
 
   const timed = [

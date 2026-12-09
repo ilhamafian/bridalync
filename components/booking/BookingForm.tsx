@@ -100,7 +100,10 @@ import {
   type ImportedPaymentForm,
 } from "@/utils/booking/importedPayment";
 import { getMorningCallCharge } from "@/utils/booking/morningCall";
-import { getStyleExtraRm, hasStyleExtras } from "@/utils/booking/styleExtras";
+import {
+  getStyleExtraRm,
+  requiresEventStyleChoice,
+} from "@/utils/booking/styleExtras";
 import {
   formatRm,
   PLATFORM_FEE_ENABLED,
@@ -860,8 +863,6 @@ export function BookingForm({
         : matchesServiceRole(style.role, serviceRole, accountRoles)
     );
   }, [styles, accountRoles, serviceRole]);
-  const styleExtrasOffered =
-    chargeBy === "package" && hasStyleExtras(visibleStyles);
   const styleOptional =
     isOthers || (chargeBy === "package" && styleTerms.kind !== "look");
   const styleOptions = useMemo(
@@ -2058,8 +2059,7 @@ export function BookingForm({
               {(isOthers
                 ? styleOptions.length > 0
                 : chargeBy === "style" ||
-                  styleTerms.kind === "look" ||
-                  styleExtrasOffered) &&
+                  requiresEventStyleChoice(serviceRole, visibleStyles)) &&
               !isImported ? (
                 <Field
                   label={

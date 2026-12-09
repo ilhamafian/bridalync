@@ -21,7 +21,10 @@ import {
 } from "@/utils/booking/bookingWindow";
 import { toHotDateLookup } from "@/utils/booking/hotDates";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
-import { hasStyleExtras } from "@/utils/booking/styleExtras";
+import {
+  eventStyleAlwaysOffered,
+  hasStyleExtras,
+} from "@/utils/booking/styleExtras";
 import { getTravelBufferDateKeys } from "@/utils/booking/travelBuffer";
 import { accountUsesLooks } from "@/utils/styleTerms";
 
@@ -53,13 +56,19 @@ export async function loadPublicBookingCatalog(
     }),
   ]);
 
-  // Charging by event, styles are only offered when some carry an extra charge (looks always).
+  // Charging by event, styles are offered when some carry an extra (hairstyles always; looks always).
   const styleItems = catalog.filter((item) => item.kind === "style");
   const lookItems = catalog.filter((item) => item.kind === "look");
-  const offerStyles = chargeBy === "style" || hasStyleExtras(styleItems);
+  const offerAllStyles = chargeBy === "style" || hasStyleExtras(styleItems);
+  const offeredStyleItems = offerAllStyles
+    ? styleItems
+    : styleItems.filter((item) =>
+        eventStyleAlwaysOffered(item.role, accountRoles)
+      );
   const offerLooks = accountUsesLooks(accountRoles);
-  const styles = [...(offerStyles ? styleItems : []), ...(offerLooks ? lookItems : [])]
-    .filter((item) => isCatalogRoleOffered(item.role, accountRoles));
+  const styles = [...offeredStyleItems, ...(offerLooks ? lookItems : [])].filter(
+    (item) => isCatalogRoleOffered(item.role, accountRoles)
+  );
 
   // The client date editor passes its own booking so that slot and its travel days stay open.
   const slotBookings = excludeBooking

@@ -82,6 +82,7 @@ import { showsTravelFee } from "@/utils/booking/travelFee";
 import {
   getStyleExtraRm,
   hasStyleExtras,
+  requiresEventStyleChoice,
   styleExtraLabel,
 } from "@/utils/booking/styleExtras";
 import {
@@ -1092,11 +1093,12 @@ export default function ClientPage() {
   const usesLooks = roleUsesLooks(serviceRole);
   const styleExtrasOffered =
     settings?.charge_by !== "style" && hasStyleExtras(offeredStyles);
-  // Charging by event: makeup artists' clients pick a look per session; others pick a style
-  // only when some styles carry an extra charge.
+  // Charging by event: makeup artists pick a look, hairstylists pick a hairstyle, and
+  // other roles pick a style only when some styles carry an extra charge.
   const showStyleStep =
     offeredStyles.length > 0 &&
-    (settings?.charge_by === "style" || usesLooks || styleExtrasOffered);
+    (settings?.charge_by === "style" ||
+      requiresEventStyleChoice(serviceRole, offeredStyles));
 
   const stepOrder = useMemo(
     () =>
