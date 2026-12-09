@@ -21,6 +21,10 @@ import { formatLocationAddress } from "@/utils/session";
 const CALENDAR_ID = "primary";
 const CALENDAR_API = `https://www.googleapis.com/calendar/v3/calendars/${CALENDAR_ID}/events`;
 
+/** Google insert/update sometimes returns 500 backendError or 429. Same budget as the import script. */
+const CALENDAR_ATTEMPTS = 4;
+const CALENDAR_RETRY_CAP_MS = 8_000;
+
 const SYNCED_STATUSES = new Set<PersistedBooking["status"]>([
   "confirmed",
   "completed",
@@ -49,23 +53,69 @@ function propertyBookingId(bookingId: string) {
   return /^[0-9a-f]+$/.test(normalized) ? normalized : bookingId;
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function retryDelayMs(response: Response, attempt: number) {
+  const header = response.headers.get("retry-after");
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(seconds * 1000, CALENDAR_RETRY_CAP_MS);
+    }
+    const at = Date.parse(header);
+    if (!Number.isNaN(at)) {
+      return Math.min(Math.max(at - Date.now(), 0), CALENDAR_RETRY_CAP_MS);
+    }
+  }
+  return 1000 * (attempt + 1);
+}
+
+function isTransientStatus(status: number) {
+  return status === 429 || status >= 500;
+}
+
 async function googleRequest(
   accessToken: string,
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown
 ) {
-  const response = await fetch(`${CALENDAR_API}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: "no-store",
-  });
-  if (response.status === 401) throw new GoogleUnauthorizedError();
-  return response;
+  const payload = body ? JSON.stringify(body) : undefined;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < CALENDAR_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(`${CALENDAR_API}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(payload ? { "Content-Type": "application/json" } : {}),
+        },
+        body: payload,
+        cache: "no-store",
+      });
+      if (response.status === 401) throw new GoogleUnauthorizedError();
+      if (
+        !isTransientStatus(response.status) ||
+        attempt === CALENDAR_ATTEMPTS - 1
+      ) {
+        return response;
+      }
+      await response.text().catch(() => undefined);
+      await sleep(retryDelayMs(response, attempt));
+    } catch (error) {
+      if (error instanceof GoogleUnauthorizedError) throw error;
+      lastError = error;
+      if (attempt === CALENDAR_ATTEMPTS - 1) throw error;
+      await sleep(1000 * (attempt + 1));
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Google Calendar request failed");
 }
 
 async function ensureOk(response: Response, action: string) {
