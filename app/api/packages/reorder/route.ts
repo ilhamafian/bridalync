@@ -5,9 +5,8 @@ import { PackageModel } from "@/models/Package";
 import { reorderSchema } from "@/schemas/catalogSchema";
 import { packageUpdateSchema, type Package } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
 
 function serializePackage(pkg: WithId<Package>) {
   return {
@@ -17,11 +16,8 @@ function serializePackage(pkg: WithId<Package>) {
 }
 
 async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+  const auth = await requireCatalogUser("any");
+  return auth?.userId ?? null;
 }
 
 export async function POST(req: NextRequest) {

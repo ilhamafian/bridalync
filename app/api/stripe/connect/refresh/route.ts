@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
     if (alreadyReady) {
       if (flow === "onboarding") {
         return NextResponse.redirect(
-          `${appUrl}/onboarding?step=username&stripe=ready`
+          `${appUrl}/onboarding?step=events&stripe=ready`
         );
       }
       return NextResponse.redirect(

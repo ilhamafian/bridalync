@@ -2,7 +2,6 @@ import { put } from "@vercel/blob";
 import { NextRequest } from "next/server";
 
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
 import {
@@ -13,7 +12,7 @@ import {
 export async function POST(req: NextRequest) {
   try {
     const user = await getSessionUser();
-    if (!user || !isOnboardingComplete(user.onboarding)) {
+    if (!user) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 

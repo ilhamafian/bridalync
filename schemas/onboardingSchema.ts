@@ -9,6 +9,10 @@ export const onboardingProgressSchema = z.object({
   createdFirstPackage: z.boolean().default(false),
   configuredInvoice: z.boolean().default(false),
   configureBankAccount: z.boolean().default(false),
+  /** Optional so a partial update does not reset it. Missing = not done. */
+  configuredEvents: z.boolean().optional(),
+  /** Styles or looks, depending on role. Missing = not done. */
+  configuredStyles: z.boolean().optional(),
   configuredUsername: z.boolean().default(false),
 });
 
@@ -43,6 +47,8 @@ export const ONBOARDING_STEP_ORDER = [
   "travel",
   "invoice",
   "payment",
+  "events",
+  "styles",
   "username",
   "preview_profile",
 ] as const;
@@ -55,6 +61,8 @@ export function getOnboardingResumeStep(
   if (!onboarding?.congfigureTravelSettings) return "role";
   if (!onboarding.configuredInvoice) return "invoice";
   if (!onboarding.configureBankAccount) return "payment";
+  if (!onboarding.configuredEvents) return "events";
+  if (!onboarding.configuredStyles) return "styles";
   if (!onboarding.configuredUsername) return "username";
   return "preview_profile";
 }
@@ -107,6 +115,14 @@ export const onboardingPaymentSchema = z.object({
   account_number: z.string().optional(),
 });
 
+export const onboardingEventsSchema = z.object({
+  step: z.literal("events"),
+});
+
+export const onboardingStylesSchema = z.object({
+  step: z.literal("styles"),
+});
+
 export const onboardingUsernameSchema = z.object({
   step: z.literal("username"),
   name: z.string().min(1),
@@ -116,12 +132,15 @@ export const onboardingUsernameSchema = z.object({
     .regex(/^[a-z0-9_-]+$/i, "Use letters, numbers, hyphens, or underscores."),
   mobile: z.string().min(1, "Phone number is required"),
   country_code: z.string().min(1, "Country code is required"),
+  profile_photo_url: z.string().trim().max(2000).optional(),
 });
 
 export const onboardingStepRequestSchema = z.discriminatedUnion("step", [
   onboardingRoleTravelSchema,
   onboardingInvoiceSchema,
   onboardingPaymentSchema,
+  onboardingEventsSchema,
+  onboardingStylesSchema,
   onboardingUsernameSchema,
 ]);
 
@@ -143,5 +162,6 @@ export type OnboardingUser = {
   username?: string;
   mobile?: string;
   country_code?: string;
+  profile_photo_url?: string;
   onboarding?: OnboardingProgress;
 };

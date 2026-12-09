@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
         await refreshSession(userId);
       }
 
-      return onboardingRedirect(appUrl, "username", status);
+      return onboardingRedirect(appUrl, "events", status);
     }
 
     return settingsRedirect(appUrl, status);

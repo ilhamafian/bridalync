@@ -1,6 +1,8 @@
 import { LookModel } from "@/models/Look";
 import { StyleModel } from "@/models/Style";
+import { lookUpdateSchema } from "@/schemas/lookSchema";
 import { toIdString } from "@/schemas/objectId";
+import { styleUpdateSchema } from "@/schemas/styleSchema";
 
 /**
  * Ensures every image URL is used at most once across all of a freelancer's
@@ -52,4 +54,51 @@ export async function findDuplicateStyleImageError(
   }
 
   return null;
+}
+
+/** Point every style and look that uses `fromUrl` at `toUrl`. */
+export async function replaceStyleImageUrl(
+  userId: string,
+  fromUrl: string,
+  toUrl: string
+) {
+  if (fromUrl === toUrl) return;
+
+  const styleModel = new StyleModel();
+  const lookModel = new LookModel();
+  const [styles, looks] = await Promise.all([
+    styleModel.find({ user_id: userId }),
+    lookModel.find({ user_id: userId }),
+  ]);
+
+  await Promise.all([
+    ...styles.map(async (style) => {
+      const id = toIdString(style._id);
+      if (!id) return;
+      let changed = false;
+      const variants = style.variants.map((variant) => {
+        if (variant.image_url !== fromUrl) return variant;
+        changed = true;
+        return { ...variant, image_url: toUrl };
+      });
+      if (!changed) return;
+      await styleModel.update(id, { variants }, styleUpdateSchema);
+    }),
+    ...looks.map(async (look) => {
+      const id = toIdString(look._id);
+      if (!id) return;
+      let changed = false;
+      const variants = look.variants.map((variant) => {
+        const urls = variant.image_urls ?? [];
+        if (!urls.includes(fromUrl)) return variant;
+        changed = true;
+        return {
+          ...variant,
+          image_urls: urls.map((url) => (url === fromUrl ? toUrl : url)),
+        };
+      });
+      if (!changed) return;
+      await lookModel.update(id, { variants }, lookUpdateSchema);
+    }),
+  ]);
 }

@@ -259,7 +259,7 @@ function Field({
   );
 }
 
-function CatalogItemCard({
+export function CatalogItemCard({
   icon,
   title,
   description,
@@ -923,6 +923,22 @@ export function PackagesManager({
             onDeleted={(id) =>
               setStyleImages((current) => current.filter((img) => img._id !== id))
             }
+            onUpdated={(previousUrl, image) => {
+              setStyleImages((current) =>
+                current.map((img) => (img._id === image._id ? image : img))
+              );
+              setStyles((current) =>
+                current.map((style) => ({
+                  ...style,
+                  variants: style.variants.map((variant) => ({
+                    ...variant,
+                    image_urls: variant.image_urls.map((url) =>
+                      url === previousUrl ? image.url : url
+                    ),
+                  })),
+                }))
+              );
+            }}
           />
 
           {styleItems.length === 0 && styleImages.length === 0 ? null : styleItems.length === 0 ? (

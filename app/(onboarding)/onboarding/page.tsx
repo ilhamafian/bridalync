@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   IconBrush,
@@ -33,6 +33,9 @@ import {
   TravelSettingsFields,
   useTravelSettingsForm,
 } from "@/components/dashboard/settings/TravelSettingsFields";
+import { OnboardingEventsStep } from "@/components/onboarding/OnboardingEventsStep";
+import { OnboardingProfilePhoto } from "@/components/onboarding/OnboardingProfilePhoto";
+import { OnboardingStylesStep } from "@/components/onboarding/OnboardingStylesStep";
 import { PhoneNumberInput, isValidPhoneNumber, DEFAULT_COUNTRY_CODE } from "@/components/PhoneNumberInput";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -43,7 +46,11 @@ import {
   type PaymentMethod,
   type TravelSetting,
 } from "@/schemas/settingSchema";
-import { getStyleTerms } from "@/utils/styleTerms";
+import {
+  accountUsesLooks,
+  accountUsesStyles,
+  getStyleTerms,
+} from "@/utils/styleTerms";
 import {
   PAYMENT_PROCESSING_FEE_FIXED_RM,
   PAYMENT_PROCESSING_FEE_PERCENT,
@@ -94,6 +101,14 @@ const STEP_CONFIG: Record<
   payment: {
     title: "How will clients pay you?",
     description: "Clients pay for bookings online, straight to your account.",
+  },
+  events: {
+    title: "Choose your events",
+    description: "These are the events clients can book.",
+  },
+  styles: {
+    title: "Styles",
+    description: "Add what clients pick for each session.",
   },
   username: {
     title: "Choose a username",
@@ -154,6 +169,27 @@ function Field({
   );
 }
 
+function stylesStepCopy(roles: UserRole[]) {
+  const looks = accountUsesLooks(roles);
+  const styles = accountUsesStyles(roles);
+  if (looks && styles) {
+    return {
+      title: "Styles & looks",
+      description: "Add the styles and looks clients choose for each session.",
+    };
+  }
+  if (looks) {
+    return {
+      title: "Looks",
+      description: "Add the looks clients choose for each session.",
+    };
+  }
+  return {
+    title: "Styles",
+    description: "Add the styles clients choose for each session.",
+  };
+}
+
 function getPreviousStep(step: OnboardingStepId): OnboardingStepId | null {
   const index = ONBOARDING_STEP_ORDER.indexOf(step);
   return index > 0 ? ONBOARDING_STEP_ORDER[index - 1] : null;
@@ -211,10 +247,12 @@ function OnboardingStepsAside({
   currentStep,
   signedInEmail,
   className,
+  styleStepTitle = "Styles",
 }: {
   currentStep: OnboardingStepId;
   signedInEmail?: string;
   className?: string;
+  styleStepTitle?: string;
 }) {
   const currentIndex = ONBOARDING_STEP_ORDER.indexOf(currentStep);
 
@@ -256,7 +294,7 @@ function OnboardingStepsAside({
               >
                 {isComplete ? <IconCheck className="size-3.5" /> : index + 1}
               </span>
-              {STEP_CONFIG[stepId].title}
+              {stepId === "styles" ? styleStepTitle : STEP_CONFIG[stepId].title}
             </li>
           );
         })}
@@ -325,6 +363,10 @@ function OnboardingPageContent() {
   const [isUploadingQr, setIsUploadingQr] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState("");
+  const [chargeBy, setChargeBy] = useState<"package" | "style">("package");
+  const [stylesEditing, setStylesEditing] = useState(false);
+  const eventsSaveRef = useRef<(() => Promise<string | null>) | null>(null);
   const [mobile, setMobile] = useState("");
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [appUrl, setAppUrl] = useState("");
@@ -360,6 +402,18 @@ function OnboardingPageContent() {
           if (data.user.username) setUsername(data.user.username);
           if (data.user.mobile) setMobile(data.user.mobile);
           if (data.user.country_code) setCountryCode(data.user.country_code);
+          if (typeof data.user.profile_photo_url === "string") {
+            setProfilePhoto(data.user.profile_photo_url);
+          }
+        }
+        if (data?.chargeBy === "package" || data?.chargeBy === "style") {
+          setChargeBy(data.chargeBy);
+        }
+        if (
+          data?.paymentMethod === "manual_transfer" ||
+          data?.paymentMethod === "payment_gateway"
+        ) {
+          setPaymentMethod(data.paymentMethod);
         }
         if (Array.isArray(data?.roles)) setRoles(data.roles);
         if (
@@ -565,7 +619,7 @@ function OnboardingPageContent() {
           bank_name: bankName.trim(),
           account_number: accountNumber.trim(),
         },
-        "username"
+        "events"
       );
       return;
     }
@@ -578,6 +632,23 @@ function OnboardingPageContent() {
       },
       null
     );
+  }
+
+  async function handleContinueFromEvents() {
+    if (!eventsSaveRef.current) {
+      setError("Choose at least one event to continue.");
+      return;
+    }
+    const message = await eventsSaveRef.current();
+    if (message) {
+      setError(message);
+      return;
+    }
+    await runStep({ step: "events" }, "styles");
+  }
+
+  async function handleContinueFromStyles() {
+    await runStep({ step: "styles" }, "username");
   }
 
   async function handleContinueFromUsername() {
@@ -614,6 +685,7 @@ function OnboardingPageContent() {
         username: normalizedUsername,
         mobile: trimmedMobile,
         country_code: countryCode,
+        profile_photo_url: profilePhoto.trim(),
       },
       "preview_profile"
     );
@@ -630,7 +702,8 @@ function OnboardingPageContent() {
     setStep(previousStep);
   }
 
-  const stepConfig = STEP_CONFIG[step];
+  const stepConfig = step === "styles" ? stylesStepCopy(selectedRoles) : STEP_CONFIG[step];
+  const hideStepChrome = step === "styles" && stylesEditing;
   const previousStep =
     step === "preview_profile" ? null : getPreviousStep(step);
   const profileUsername = username || user?.username || "";
@@ -664,20 +737,28 @@ function OnboardingPageContent() {
         className="hidden @4xl/onboarding:flex"
         currentStep={step}
         signedInEmail={user?.email}
+        styleStepTitle={stylesStepCopy(selectedRoles).title}
       />
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 pt-8 pb-16 md:px-8">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-4">
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-col gap-4",
+            step === "styles" ? "max-w-2xl" : "max-w-md"
+          )}
+        >
           <p className="font-serif text-2xl font-semibold tracking-tight text-rose-900 @4xl/onboarding:hidden">
             Bridalync
           </p>
-          <section>
-            <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
-              {stepConfig.title}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {stepConfig.description}
-            </p>
-          </section>
+          {hideStepChrome ? null : (
+            <section>
+              <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
+                {stepConfig.title}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {stepConfig.description}
+              </p>
+            </section>
+          )}
 
           <OnboardingProgressBar
             currentStep={step}
@@ -941,8 +1022,27 @@ function OnboardingPageContent() {
                 </>
               )}
 
+              {step === "events" && (
+                <OnboardingEventsStep roles={selectedRoles} saveRef={eventsSaveRef} />
+              )}
+
+              {step === "styles" && (
+                <PaymentMethodProvider initialMethod={paymentMethod}>
+                  <OnboardingStylesStep
+                    roles={selectedRoles}
+                    chargeBy={chargeBy}
+                    onEditingChange={setStylesEditing}
+                  />
+                </PaymentMethodProvider>
+              )}
+
               {step === "username" && (
                 <div className={settingsCardClassName}>
+                  <OnboardingProfilePhoto
+                    value={profilePhoto}
+                    onChange={setProfilePhoto}
+                    disabled={isSubmitting}
+                  />
                   <Field
                     label="What should clients call you?"
                     htmlFor="display-name"
@@ -1068,6 +1168,7 @@ function OnboardingPageContent() {
                 </p>
               ) : null}
 
+              {hideStepChrome ? null : (
               <div className="flex w-full flex-col gap-2">
                 <Button
                   type="button"
@@ -1086,6 +1187,8 @@ function OnboardingPageContent() {
                     else if (step === "travel") void handleContinueFromTravel();
                     else if (step === "invoice") void handleContinueFromInvoice();
                     else if (step === "payment") void handleContinueFromPayment();
+                    else if (step === "events") void handleContinueFromEvents();
+                    else if (step === "styles") void handleContinueFromStyles();
                     else if (step === "username")
                       void handleContinueFromUsername();
                     else handleComplete();
@@ -1107,6 +1210,7 @@ function OnboardingPageContent() {
                   </Button>
                 )}
               </div>
+              )}
             </div>
           )}
         </div>

@@ -10,6 +10,10 @@ export const styleImageBulkInputSchema = z.object({
   urls: z.array(z.string().url()).min(1).max(50),
 });
 
+export const styleImageUpdateSchema = z.object({
+  url: z.string().url(),
+});
+
 export type StyleImage = z.infer<typeof styleImageSchema>;
 
 export type StyleImageItem = {

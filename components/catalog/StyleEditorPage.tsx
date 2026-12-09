@@ -2,7 +2,7 @@
 import { GlassCard, SettingsCard } from "@/components/dashboard/GlassCard";
 
 import { useState } from "react";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconChevronLeft, IconPlus, IconTrash } from "@tabler/icons-react";
 
 import { CatalogRoleChoice } from "@/components/catalog/CatalogRoleChoice";
 import { DepositField, parseDepositInput } from "@/components/catalog/DepositField";
@@ -81,6 +81,8 @@ export function StyleEditorPage({
   styleImages = [],
   usedImageUrls,
   onSaved,
+  onBack,
+  flush = false,
 }: {
   style: StyleItem | null;
   /** Seeds a new category (duplicate). Ignored while editing. */
@@ -94,6 +96,10 @@ export function StyleEditorPage({
   styleImages?: StyleImageItem[];
   usedImageUrls?: Set<string>;
   onSaved: (saved: StyleItem) => void;
+  /** When set, Back stays in place instead of leaving the page. */
+  onBack?: () => void;
+  /** Drop the dashboard page padding when rendered inside another padded column. */
+  flush?: boolean;
 }) {
   const seed = style ?? draft;
   const styleRoles = roles.filter((role) => !usesLooks(role));
@@ -205,8 +211,20 @@ export function StyleEditorPage({
   }
 
   return (
-    <div className="flex flex-col gap-4 px-4 md:px-8">
-      <BackButton fallbackHref={EVENTS_SETTINGS_HREF} />
+    <div className={cn("flex flex-col gap-4", !flush && "px-4 md:px-8")}>
+      {onBack ? (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          className="-ml-3 gap-1 self-start px-3 hover:bg-transparent dark:hover:bg-transparent"
+        >
+          <IconChevronLeft className="size-5" />
+          Back
+        </Button>
+      ) : (
+        <BackButton fallbackHref={EVENTS_SETTINGS_HREF} />
+      )}
       <section>
         <h2 className="text-xl font-semibold tracking-tight">
           {style ? `Edit ${styleTerms.one}` : `New ${styleTerms.one}`}

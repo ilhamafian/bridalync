@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ZodSchema } from "zod";
 import Stripe from "stripe";
 
+import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
 import { UserModel } from "@/models/User";
 import {
@@ -85,6 +86,8 @@ export async function GET() {
             user: refreshedUser,
             resumeStep: getOnboardingResumeStep(refreshedUser.onboarding),
             appUrl: getAppUrl(),
+            chargeBy: "package" as const,
+            paymentMethod: "payment_gateway" as const,
             stripeConnect: buildStripeConnectStatus(refreshedUser),
           },
           200
@@ -92,12 +95,18 @@ export async function GET() {
       }
     }
 
+    const settings = userId
+      ? await new SettingModel().findSettingsByUserId(userId)
+      : null;
+
     return createResponse(
       {
         roles: UserModel.userRoles,
         user,
         resumeStep: getOnboardingResumeStep(user.onboarding),
         appUrl: getAppUrl(),
+        chargeBy: settings?.charge_by ?? "package",
+        paymentMethod: settings?.payment?.method ?? "payment_gateway",
         stripeConnect: buildStripeConnectStatus(user),
       },
       200
@@ -279,17 +288,52 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      case "events": {
+        const packages = await new PackageModel().find({ user_id: userId });
+        if (packages.length === 0) {
+          return createResponse(
+            { error: "Choose at least one event to continue." },
+            400
+          );
+        }
+
+        await updateOnboardingProgress(userId, { configuredEvents: true });
+        await refreshSession(userId);
+        return createResponse({ ok: true }, 200);
+      }
+
+      case "styles": {
+        if (!user.onboarding?.configuredEvents) {
+          return createResponse(
+            { error: "Choose your events before styles." },
+            400
+          );
+        }
+
+        await updateOnboardingProgress(userId, { configuredStyles: true });
+        await refreshSession(userId);
+        return createResponse({ ok: true }, 200);
+      }
+
       case "username": {
-        const { username, name, mobile, country_code } = stepData;
+        if (!user.onboarding?.configuredStyles) {
+          return createResponse(
+            { error: "Finish styles before choosing a username." },
+            400
+          );
+        }
+
+        const { username, name, mobile, country_code, profile_photo_url } = stepData;
         const normalizedUsername = username.toLowerCase();
         const existingUser = await new UserModel().findByUsername(normalizedUsername);
-        if (existingUser?._id) {
+        if (existingUser?._id && toIdString(existingUser._id) !== userId) {
           return createResponse(
             { error: "That username is already taken." },
             409
           );
         }
 
+        const photo = profile_photo_url?.trim();
         await new UserModel().update(
           userId,
           {
@@ -297,6 +341,7 @@ export async function POST(req: NextRequest) {
             name: name.trim(),
             mobile: mobile.trim(),
             country_code,
+            ...(photo ? { profile_photo_url: photo } : {}),
           } as Partial<User>,
           updateUserSchema as ZodSchema<Partial<User>>
         );

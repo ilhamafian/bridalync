@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import {
   IconCheck,
   IconChevronDown,
+  IconPencil,
   IconPhoto,
   IconPhotoPlus,
   IconTrash,
@@ -12,6 +13,7 @@ import {
 } from "@tabler/icons-react";
 
 import { GlassCard } from "@/components/dashboard/GlassCard";
+import { ImageCropDialog } from "@/components/ImageCropDialog";
 import { IconBadge, RowText } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -86,6 +88,7 @@ export function StyleImageLibrary({
   termOne,
   onUploaded,
   onDeleted,
+  onUpdated,
 }: {
   images: StyleImageItem[];
   usedUrls: Set<string>;
@@ -93,6 +96,8 @@ export function StyleImageLibrary({
   termOne: string;
   onUploaded: (added: StyleImageItem[]) => void;
   onDeleted: (id: string) => void;
+  /** Cropped replacement. `previousUrl` is the library URL this photo had before. */
+  onUpdated: (previousUrl: string, image: StyleImageItem) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -101,6 +106,10 @@ export function StyleImageLibrary({
   );
   const [dragging, setDragging] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropTarget, setCropTarget] = useState<StyleImageItem | null>(null);
+  const [cropping, setCropping] = useState(false);
+  const [cropError, setCropError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
 
@@ -129,6 +138,81 @@ export function StyleImageLibrary({
       setUploading(false);
       setProgress(null);
     }
+  }
+
+  async function handleEdit(img: StyleImageItem) {
+    if (cropping || deletingId) return;
+    setError(null);
+    setCropError(null);
+    try {
+      const response = await fetch(img.url);
+      if (!response.ok) throw new Error("Could not load photo.");
+      const blob = await response.blob();
+      const file = new File([blob], "style-photo.jpg", {
+        type: blob.type || "image/jpeg",
+      });
+      setCropTarget(img);
+      setCropFile(file);
+    } catch {
+      setError("Could not open this photo for cropping.");
+    }
+  }
+
+  async function handleConfirmCrop(croppedFile: File) {
+    if (!cropTarget) return;
+    setCropping(true);
+    setCropError(null);
+    try {
+      const prepared = await compressImageFile(croppedFile);
+      const formData = new FormData();
+      formData.append("file", prepared);
+      formData.append("folder", "style-images");
+
+      const upload = await fetch("/api/upload/image", {
+        method: "POST",
+        body: formData,
+      });
+      const uploadData = await upload.json().catch(() => ({}));
+      if (!upload.ok || typeof uploadData.url !== "string") {
+        setCropError(
+          typeof uploadData.error === "string"
+            ? uploadData.error
+            : "Could not upload the cropped photo."
+        );
+        return;
+      }
+
+      const previousUrl = cropTarget.url;
+      const response = await fetch(`/api/style-images/${cropTarget._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: uploadData.url }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.image?.url) {
+        setCropError(
+          typeof data.error === "string"
+            ? data.error
+            : "Could not save the cropped photo."
+        );
+        return;
+      }
+
+      onUpdated(previousUrl, data.image as StyleImageItem);
+      setCropFile(null);
+      setCropTarget(null);
+    } catch {
+      setCropError("Could not save the cropped photo.");
+    } finally {
+      setCropping(false);
+    }
+  }
+
+  function handleCancelCrop() {
+    if (cropping) return;
+    setCropFile(null);
+    setCropTarget(null);
+    setCropError(null);
   }
 
   async function handleDelete(img: StyleImageItem) {
@@ -320,19 +404,33 @@ export function StyleImageLibrary({
                         <IconCheck className="size-3" />
                         Used
                       </span>
-                    ) : (
+                    ) : null}
+                    <div className="absolute top-1 right-1 flex flex-col gap-1">
+                      {isUsed ? null : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon-sm"
+                          className="size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
+                          disabled={deletingId === img._id || cropping}
+                          onClick={() => void handleDelete(img)}
+                          aria-label="Delete photo"
+                        >
+                          <IconTrash className="size-3.5" />
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="secondary"
                         size="icon-sm"
-                        className="absolute top-1 right-1 size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
-                        disabled={deletingId === img._id}
-                        onClick={() => void handleDelete(img)}
-                        aria-label="Delete photo"
+                        className="size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
+                        disabled={cropping || deletingId === img._id}
+                        onClick={() => void handleEdit(img)}
+                        aria-label="Edit photo"
                       >
-                        <IconTrash className="size-3.5" />
+                        <IconPencil className="size-3.5" />
                       </Button>
-                    )}
+                    </div>
                   </div>
                 );
               })}
@@ -340,6 +438,15 @@ export function StyleImageLibrary({
           </div>
         ) : null}
       </GlassCard>
+      <ImageCropDialog
+        file={cropFile}
+        title="Crop photo"
+        description="Drag to reposition. The photo is cropped to a square."
+        busy={cropping}
+        error={cropError}
+        onCancel={handleCancelCrop}
+        onConfirm={handleConfirmCrop}
+      />
     </>
   );
 }

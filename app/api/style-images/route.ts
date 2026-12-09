@@ -8,7 +8,6 @@ import {
   styleImageSchema,
   type StyleImage,
 } from "@/schemas/styleImageSchema";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
 
@@ -21,7 +20,7 @@ function serializeStyleImage(item: WithId<StyleImage>) {
 
 async function getAuthorizedUserId() {
   const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding)) return null;
+  if (!user) return null;
   const userId = toIdString(user._id);
   return userId || null;
 }
