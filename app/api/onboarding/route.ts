@@ -221,6 +221,7 @@ export async function POST(req: NextRequest) {
             payment: {
               ...existing.payment,
               method: "manual_transfer",
+              balance_due_before: stepData.balance_due_before,
               qr_image_url: qrImageUrl,
               payee_name: payeeName,
               bank_name: bankName,
@@ -239,6 +240,7 @@ export async function POST(req: NextRequest) {
           payment: {
             ...existing.payment,
             method: "payment_gateway",
+            balance_due_before: stepData.balance_due_before,
           },
         });
 

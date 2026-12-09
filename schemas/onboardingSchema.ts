@@ -99,6 +99,8 @@ export const onboardingInvoiceSchema = z.object({
 export const onboardingPaymentSchema = z.object({
   step: z.literal("payment"),
   method: z.enum(["manual_transfer", "payment_gateway"]),
+  /** Days before the session the remaining balance is due. */
+  balance_due_before: z.number().int().min(0),
   qr_image_url: z.string().url().optional(),
   payee_name: z.string().optional(),
   bank_name: z.string().optional(),

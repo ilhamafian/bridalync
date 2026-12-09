@@ -317,6 +317,7 @@ function OnboardingPageContent() {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("payment_gateway");
+  const [balanceDueBefore, setBalanceDueBefore] = useState("3");
   const [qrImageUrl, setQrImageUrl] = useState("");
   const [payeeName, setPayeeName] = useState("");
   const [bankName, setBankName] = useState("");
@@ -535,6 +536,12 @@ function OnboardingPageContent() {
       return;
     }
 
+    const balanceDueDays = Number.parseInt(balanceDueBefore, 10);
+    if (!Number.isFinite(balanceDueDays) || balanceDueDays < 0) {
+      setError("Enter how many days before the session the balance is due.");
+      return;
+    }
+
     if (paymentMethod === "manual_transfer") {
       if (
         !qrImageUrl.trim() ||
@@ -552,6 +559,7 @@ function OnboardingPageContent() {
         {
           step: "payment",
           method: "manual_transfer",
+          balance_due_before: balanceDueDays,
           qr_image_url: qrImageUrl.trim(),
           payee_name: payeeName.trim(),
           bank_name: bankName.trim(),
@@ -566,6 +574,7 @@ function OnboardingPageContent() {
       {
         step: "payment",
         method: "payment_gateway",
+        balance_due_before: balanceDueDays,
       },
       null
     );
@@ -907,6 +916,28 @@ function OnboardingPageContent() {
                       </p>
                     </>
                   )}
+
+                  <SettingsSection title="Balance due">
+                    <div className={settingsCardClassName}>
+                      <Field
+                        label="Days before the session"
+                        htmlFor="balance-due-before"
+                        hint="The remaining balance is due this many days before the session. Bookings closer than this are paid in full."
+                      >
+                        <input
+                          id="balance-due-before"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={balanceDueBefore}
+                          onChange={(event) =>
+                            setBalanceDueBefore(event.target.value)
+                          }
+                          className={inputClassName}
+                        />
+                      </Field>
+                    </div>
+                  </SettingsSection>
                 </>
               )}
 
