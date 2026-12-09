@@ -4,13 +4,15 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import {
   IconCheck,
+  IconChevronDown,
+  IconPhoto,
   IconPhotoPlus,
   IconTrash,
   IconUpload,
 } from "@tabler/icons-react";
 
 import { GlassCard } from "@/components/dashboard/GlassCard";
-import { IconBadge, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
+import { IconBadge, RowText } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
@@ -100,6 +102,7 @@ export function StyleImageLibrary({
   const [dragging, setDragging] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const availableCount = images.filter((img) => !usedUrls.has(img.url)).length;
 
@@ -217,27 +220,11 @@ export function StyleImageLibrary({
   }
 
   return (
-    <SettingsSection
-      title="Photo library"
-      action={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={uploading}
-          onClick={() => inputRef.current?.click()}
-        >
-          <IconUpload />
-          {uploading && progress
-            ? `Uploading ${progress.done}/${progress.total}…`
-            : "Upload photos"}
-        </Button>
-      }
-    >
+    <>
       {fileInput}
       <GlassCard
         className={cn(
-          "flex flex-col gap-3 p-4 transition-colors",
+          "overflow-hidden transition-colors",
           dragging && "ring-2 ring-primary"
         )}
         onDragOver={(event) => {
@@ -251,62 +238,108 @@ export function StyleImageLibrary({
           void handleFiles(event.dataTransfer.files);
         }}
       >
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            {availableCount} available · {images.length} total
-          </span>
-          <span>Each photo can only be used once</span>
+        <div className="flex items-center gap-3 py-3 pr-3 pl-4">
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            aria-expanded={expanded}
+          >
+            <IconBadge icon={IconPhoto} />
+            <RowText
+              title="Photo library"
+              description={
+                images.length === 0
+                  ? "No photos uploaded yet"
+                  : `${availableCount} available · ${images.length} total`
+              }
+            />
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              <IconUpload />
+              {uploading && progress
+                ? `${progress.done}/${progress.total}…`
+                : "Upload"}
+            </Button>
+            {images.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setExpanded((prev) => !prev)}
+                aria-label={expanded ? "Hide photo library" : "Show photo library"}
+              >
+                <IconChevronDown
+                  className={cn(
+                    "size-4 transition-transform duration-200",
+                    expanded && "rotate-180"
+                  )}
+                />
+              </Button>
+            ) : null}
+          </div>
         </div>
 
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? (
+          <p className="px-4 pb-3 text-xs text-destructive">{error}</p>
+        ) : null}
 
-        {images.length === 0 ? (
-          <p className="py-2 text-center text-sm text-muted-foreground">
-            No photos uploaded yet. Tap Upload photos to add them in bulk.
-          </p>
-        ) : (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 @2xl/catalog:grid-cols-6">
-            {images.map((img) => {
-              const isUsed = usedUrls.has(img.url);
-              return (
-                <div
-                  key={img._id}
-                  className="relative aspect-square overflow-hidden rounded-lg bg-muted"
-                >
-                  <Image
-                    src={img.url}
-                    alt="Uploaded style photo"
-                    fill
-                    className={cn(
-                      "object-cover transition-opacity",
-                      isUsed && "opacity-55"
+        {expanded && images.length > 0 ? (
+          <div className="flex flex-col gap-2.5 border-t border-white/50 p-4 dark:border-white/10">
+            <p className="text-xs text-muted-foreground">
+              Each photo can only be used once.
+            </p>
+            <div className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-4 @2xl/catalog:grid-cols-6">
+              {images.map((img) => {
+                const isUsed = usedUrls.has(img.url);
+                return (
+                  <div
+                    key={img._id}
+                    className="relative aspect-square overflow-hidden rounded-lg bg-muted"
+                  >
+                    <Image
+                      src={img.url}
+                      alt="Uploaded style photo"
+                      fill
+                      className={cn(
+                        "object-cover transition-opacity",
+                        isUsed && "opacity-55"
+                      )}
+                      sizes="120px"
+                    />
+                    {isUsed ? (
+                      <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        <IconCheck className="size-3" />
+                        Used
+                      </span>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="icon-sm"
+                        className="absolute top-1 right-1 size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
+                        disabled={deletingId === img._id}
+                        onClick={() => void handleDelete(img)}
+                        aria-label="Delete photo"
+                      >
+                        <IconTrash className="size-3.5" />
+                      </Button>
                     )}
-                    sizes="120px"
-                  />
-                  {isUsed ? (
-                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                      <IconCheck className="size-3" />
-                      Used
-                    </span>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="icon-sm"
-                      className="absolute top-1 right-1 size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
-                      disabled={deletingId === img._id}
-                      onClick={() => void handleDelete(img)}
-                      aria-label="Delete photo"
-                    >
-                      <IconTrash className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        )}
+        ) : null}
       </GlassCard>
-    </SettingsSection>
+    </>
   );
 }
