@@ -1,5 +1,6 @@
 "use client";
 import { GlassCard } from "@/components/dashboard/GlassCard";
+import { USER_ROLE_LABELS } from "@/schemas/roleSchema";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -467,7 +468,12 @@ export function BookingDetailsPage({
             {bookingStatusText(booking)}
           </Badge>
         </div>
-        <p className="text-sm text-muted-foreground">{booking.packageNames}</p>
+        <p className="text-sm text-muted-foreground">
+          {booking.serviceRole
+            ? `${USER_ROLE_LABELS[booking.serviceRole]} · `
+            : null}
+          {booking.packageNames}
+        </p>
         {booking.customEvent?.description ? (
           <p className="text-sm whitespace-pre-wrap break-words text-muted-foreground">
             {booking.customEvent.description}

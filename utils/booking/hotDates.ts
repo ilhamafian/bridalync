@@ -1,4 +1,5 @@
 import type { HotDatePriceType, PublicHotDate } from "@/schemas/hotDateSchema";
+import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import { toDateKey } from "@/utils/booking/availability";
 import { nextDateKey } from "@/utils/booking/blockedDates";
 
@@ -141,19 +142,30 @@ export function hotDateTargetKey(
   return null;
 }
 
+function hotDateRoleSuffix(
+  role: UserRole | null | undefined,
+  accountRoles: readonly UserRole[]
+) {
+  if (accountRoles.length < 2) return "";
+  const resolved = role ?? accountRoles[0];
+  return resolved ? ` · ${USER_ROLE_LABELS[resolved]}` : "";
+}
+
 export function buildHotDateCatalog(
   chargeBy: "package" | "style",
-  packages: { _id: string; name: string; price: number }[],
+  packages: { _id: string; name: string; price: number; role?: UserRole | null }[],
   styles: {
     _id: string;
     name: string;
+    role?: UserRole | null;
     variants: { name: string; order: number; price: number }[];
-  }[]
+  }[],
+  accountRoles: readonly UserRole[] = []
 ): HotDateCatalogRow[] {
   if (chargeBy === "package") {
     return packages.map((pkg) => ({
       key: `package:${pkg._id}`,
-      label: pkg.name,
+      label: `${pkg.name}${hotDateRoleSuffix(pkg.role, accountRoles)}`,
       catalogPrice: pkg.price,
       target: { package_id: pkg._id },
     }));
@@ -164,7 +176,7 @@ export function buildHotDateCatalog(
       .sort((a, b) => a.order - b.order)
       .map((variant) => ({
         key: `style:${style._id}:${variant.order}`,
-        label: `${style.name} — ${variant.name}`,
+        label: `${style.name} — ${variant.name}${hotDateRoleSuffix(style.role, accountRoles)}`,
         catalogPrice: variant.price,
         target: { style_id: style._id, variant_order: variant.order },
       }))

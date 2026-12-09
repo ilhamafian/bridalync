@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 
-import { roleLabel } from "@/components/booking/ClientProfile";
+import { rolesLabel } from "@/components/booking/ClientProfile";
 import { WizardGlass } from "@/components/booking/wizardGlass";
 import { useLocale } from "@/components/LocaleProvider";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function BookingSummaryPanel({
   const reduceMotion = useReducedMotion();
   const { t, intlLocale } = useLocale();
   const displayName = user?.name?.trim() || user?.username || "";
-  const role = user?.role ? roleLabel(user.role, t) : null;
+  const role = rolesLabel(user, t);
   const sortedSessions = [...sessions].sort((a, b) => a.order - b.order);
   const name = contactName.trim();
   const isEmpty = !eventName && sortedSessions.length === 0;

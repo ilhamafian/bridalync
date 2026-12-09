@@ -4,6 +4,7 @@ import { SettingsCard } from "@/components/dashboard/GlassCard";
 import { useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 
+import { CatalogRoleChoice } from "@/components/catalog/CatalogRoleChoice";
 import { DepositField, parseDepositInput } from "@/components/catalog/DepositField";
 import { BackButton } from "@/components/dashboard/BackButton";
 import { EmptyCard } from "@/components/dashboard/DashboardHome";
@@ -18,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { DepositType, PackageDayMode } from "@/schemas/packageSchema";
+import type { UserRole } from "@/schemas/roleSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import type { RegionId } from "@/schemas/settingSchema";
 import {
@@ -104,6 +106,7 @@ export function EventEditorPage({
   baseRegion = null,
   unservedRegions,
   styleTerms,
+  roles = [],
   onSaved,
 }: {
   pkg: PackageItem | null;
@@ -120,9 +123,15 @@ export function EventEditorPage({
   /** Hidden from "Price by state"; their stored prices are kept. */
   unservedRegions: RegionId[];
   styleTerms: StyleTerms;
+  /** Account roles. Two roles require a choice on this event. */
+  roles?: readonly UserRole[];
   onSaved: (saved: PackageItem) => void;
 }) {
-  const [form, setForm] = useState(() => toForm(pkg ?? draft));
+  const seed = pkg ?? draft;
+  const [form, setForm] = useState(() => toForm(seed));
+  const [eventRole, setEventRole] = useState<UserRole | null>(
+    seed?.role ?? (roles.length === 1 ? roles[0]! : null)
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -164,6 +173,11 @@ export function EventEditorPage({
       return;
     }
 
+    if (roles.length > 1 && !eventRole) {
+      setError("Choose which role this event is for.");
+      return;
+    }
+
     const deposit = parseDepositInput(form.deposit, form.depositType);
     if (deposit === null) {
       setError(
@@ -187,6 +201,7 @@ export function EventEditorPage({
       })),
       day_mode: form.dayMode,
       order: pkg?.order ?? nextOrder,
+      ...(eventRole ? { role: eventRole } : {}),
     };
 
     setSaving(true);
@@ -373,6 +388,19 @@ export function EventEditorPage({
           ) : null}
         </SettingsCard>
       </SettingsSection>
+
+      {roles.length > 1 ? (
+        <SettingsSection title="Service">
+          <SettingsCard>
+            <CatalogRoleChoice
+              roles={roles}
+              value={eventRole}
+              onChange={setEventRole}
+              legend="This event is for"
+            />
+          </SettingsCard>
+        </SettingsSection>
+      ) : null}
 
       {chargeBy === "style" ? (
         <SettingsSection title="Pricing">

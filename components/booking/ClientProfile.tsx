@@ -21,7 +21,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PublicReviewsState } from "@/hooks/use-public-reviews";
 import type { PublicReview } from "@/schemas/reviewSchema";
-import type { PublicProfile, UserRole } from "@/schemas/userSchema";
+import type { PublicProfile } from "@/schemas/userSchema";
+import { getUserRoles, type UserRole } from "@/schemas/roleSchema";
 import { formatReviewEventDate } from "@/utils/reviews";
 import {
   buildWhatsAppProfileUrl,
@@ -35,6 +36,16 @@ export function roleLabel(role: UserRole, t: Locale) {
   if (role === "hairstylist") return t.hairStylist;
   if (role === "brideassistant") return t.brideAssistant;
   return t.makeupArtist;
+}
+
+/** "Hijab Stylist & Hairstylist" in the active locale. */
+export function rolesLabel(
+  user: { roles?: readonly UserRole[] | null; role?: UserRole | null } | null | undefined,
+  t: Locale
+) {
+  const roles = getUserRoles(user);
+  if (roles.length === 0) return null;
+  return roles.map((role) => roleLabel(role, t)).join(" & ");
 }
 
 /** Portrait fallback used until the opened photo reports its real dimensions. */
@@ -197,7 +208,7 @@ export function ClientProfile({
   const [lightboxMounted, setLightboxMounted] = useState(false);
   const lightboxClosedAtRef = useRef(0);
   const displayName = user.name?.trim() || user.username || "Stylist";
-  const role = user.role ? roleLabel(user.role, t) : null;
+  const role = rolesLabel(user, t);
   const bio = user.bio?.trim();
   const socialEntries = buildSocialEntries(user);
 
