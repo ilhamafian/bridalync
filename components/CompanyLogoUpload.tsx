@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { compressImageFile } from "@/utils/image/compressClient";
 
-const LOGO_ASPECT = 16 / 9;
+const LOGO_ASPECT = 1;
 
 type CompanyLogoUploadProps = {
   value: string;
@@ -239,13 +239,13 @@ export function CompanyLogoUpload({
 
       {value ? (
         <div className="flex items-center gap-3 rounded-lg border p-2">
-          <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-md bg-muted">
+          <div className="relative aspect-square w-20 shrink-0 overflow-hidden rounded-md bg-muted">
             <Image
               src={value}
               alt="Company logo"
               fill
               className="object-cover"
-              sizes="112px"
+              sizes="80px"
             />
           </div>
           <div className="flex flex-1 gap-2">
@@ -316,11 +316,11 @@ export function CompanyLogoUpload({
           <DialogHeader>
             <DialogTitle>Crop logo</DialogTitle>
             <DialogDescription>
-              Drag to reposition. Aspect ratio is locked to 16:9.
+              Drag to reposition. The crop is square.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
+          <div className="relative h-72 w-full overflow-hidden rounded-lg bg-muted">
             {cropSession ? (
               <Cropper
                 image={cropSession.objectUrl}

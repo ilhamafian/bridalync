@@ -792,7 +792,7 @@ function OnboardingPageContent() {
                     uploadFolder={null}
                     onUploadingChange={setIsUploadingLogo}
                     label="Company logo (optional)"
-                    hint="JPEG, PNG, WebP, or GIF. Large images are compressed automatically. Cropped to 16:9."
+                    hint="JPEG, PNG, WebP, or GIF. Large images are compressed automatically. Cropped to a square."
                   />
 
                   <Field label="Terms and conditions">
