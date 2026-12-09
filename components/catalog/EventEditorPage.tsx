@@ -18,7 +18,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { DepositType, PackageDayMode } from "@/schemas/packageSchema";
+import type {
+  DepositType,
+  PackageDayMode,
+  PackageWalkInMode,
+} from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import type { RegionId } from "@/schemas/settingSchema";
@@ -42,6 +46,28 @@ const DAY_MODE_OPTIONS: { value: PackageDayMode; label: string }[] = [
   { value: "different_day", label: "Different days" },
 ];
 
+const WALK_IN_OPTIONS: {
+  value: PackageWalkInMode;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "default",
+    label: "Allow both",
+    description: "Clients can enter a venue or choose walk-in.",
+  },
+  {
+    value: "disabled",
+    label: "Disable walk-in",
+    description: "Clients must enter a venue address.",
+  },
+  {
+    value: "only",
+    label: "Walk-in only",
+    description: "Clients come to your saved location.",
+  },
+];
+
 type SessionRow = { id: string; name: string };
 
 type EventFormState = {
@@ -53,6 +79,7 @@ type EventFormState = {
   regionPrices: RegionPriceInputs;
   sessions: SessionRow[];
   dayMode: PackageDayMode;
+  walkInMode: PackageWalkInMode;
 };
 
 function createRowId() {
@@ -70,6 +97,7 @@ function toForm(pkg: PackageItem | null): EventFormState {
       regionPrices: {},
       sessions: [{ id: createRowId(), name: "" }],
       dayMode: "same_day",
+      walkInMode: "default",
     };
   }
   return {
@@ -84,6 +112,7 @@ function toForm(pkg: PackageItem | null): EventFormState {
       name: session.name,
     })),
     dayMode: getEventDayMode(pkg),
+    walkInMode: pkg.walk_in_mode ?? "default",
   };
 }
 
@@ -200,6 +229,7 @@ export function EventEditorPage({
         order: index,
       })),
       day_mode: form.dayMode,
+      walk_in_mode: form.walkInMode,
       order: pkg?.order ?? nextOrder,
       ...(eventRole ? { role: eventRole } : {}),
     };
@@ -503,6 +533,42 @@ export function EventEditorPage({
           </SettingsSection>
         </>
       )}
+
+      <SettingsSection title="Walk-in">
+        <SettingsCard>
+          <div
+            className="grid grid-cols-3 gap-2"
+            role="radiogroup"
+            aria-label="Walk-in setting"
+          >
+            {WALK_IN_OPTIONS.map((option) => {
+              const selected = form.walkInMode === option.value;
+              return (
+                <Button
+                  key={option.value}
+                  type="button"
+                  size="sm"
+                  variant={selected ? "default" : "outline"}
+                  role="radio"
+                  aria-checked={selected}
+                  className="h-auto min-h-9 px-2 py-2 text-xs whitespace-normal"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      walkInMode: option.value,
+                    }))
+                  }
+                >
+                  {option.label}
+                </Button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {WALK_IN_OPTIONS.find((o) => o.value === form.walkInMode)?.description}
+          </p>
+        </SettingsCard>
+      </SettingsSection>
 
       <SettingsFeedback error={error} />
       <Button

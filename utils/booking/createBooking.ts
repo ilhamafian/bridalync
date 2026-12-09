@@ -59,6 +59,7 @@ import {
 } from "@/utils/booking/events";
 import { resolveSessionDistancesKm } from "@/utils/booking/roadDistance.server";
 import { countSessionSlots } from "@/utils/booking/slots";
+import { getDistanceRates } from "@/utils/booking/travel";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
 import { getStyleExtraRm, styleExtraLabel } from "@/utils/booking/styleExtras";
 import {
@@ -415,9 +416,14 @@ export async function resolveBookingQuotation(
     sessions = validateEventSessions(input, eventId, event, settings.time_slots);
   }
 
+  const walkInMode = !customEvent && !legacy ? event?.walk_in_mode : undefined;
+  if (walkInMode === "disabled" && sessions.some((session) => session.walk_in)) {
+    throw new Error("Walk-in is not available for this event");
+  }
+
   // Walk-in ignores the pin the client sent and uses the stylist's saved place.
   sessions = sessions.map((session) =>
-    session.walk_in
+    walkInMode === "only" || session.walk_in
       ? {
           ...session,
           walk_in: true,
@@ -762,6 +768,7 @@ export async function resolveBookingQuotation(
             ratePerKm: settings.travel.rate_per_km,
             longDistanceRatePerKm: settings.travel.long_distance_rate_per_km,
             longDistanceThresholdKm: settings.travel.long_distance_threshold_km,
+            distanceRates: getDistanceRates(settings.travel),
             timeSlots: settings.time_slots,
             sessions: distanceQuoteSessions,
             distanceKmBySessionKey,

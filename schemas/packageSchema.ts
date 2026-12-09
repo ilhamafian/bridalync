@@ -5,6 +5,9 @@ import { regionPricesSchema } from "@/schemas/settingSchema";
 
 export const packageDayModeSchema = z.enum(["same_day", "different_day"]);
 
+/** `default` = client can choose venue or walk-in; `disabled` = no walk-in; `only` = walk-in only. */
+export const packageWalkInModeSchema = z.enum(["default", "disabled", "only"]);
+
 /** `fixed` = deposit in RM; `percent` = deposit is a percentage of the price charged. Missing = fixed. */
 export const depositTypeSchema = z.enum(["fixed", "percent"]);
 
@@ -25,6 +28,8 @@ export const packageSchema = z.object({
     sessions: z.array(packageSessionSchema).min(1).optional(),
     /** Whether every session is on the same date or each on its own date; missing = same day. */
     day_mode: packageDayModeSchema.optional(),
+    /** Whether clients can choose walk-in, cannot walk-in, or must walk-in. Missing = default. */
+    walk_in_mode: packageWalkInModeSchema.optional(),
     /** Which of the freelancer's roles this event is for. Missing = their first role. */
     role: userRoleSchema.optional(),
     order: z.number(),
@@ -45,5 +50,6 @@ export type Package = z.infer<typeof packageSchema>;
 export type PackageInput = z.infer<typeof packageInputSchema>;
 export type PackageUpdate = z.infer<typeof packageUpdateSchema>;
 export type PackageDayMode = z.infer<typeof packageDayModeSchema>;
+export type PackageWalkInMode = z.infer<typeof packageWalkInModeSchema>;
 export type DepositType = z.infer<typeof depositTypeSchema>;
 export type PackageSession = z.infer<typeof packageSessionSchema>;

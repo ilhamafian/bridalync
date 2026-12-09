@@ -120,7 +120,10 @@ import {
   sortTimeSlots,
   toggleConsecutiveSlot,
 } from "@/utils/booking/slots";
-import { calculateTravelFeeRm } from "@/utils/booking/travel";
+import {
+  calculateTravelFeeRm,
+  type TravelDistanceRate,
+} from "@/utils/booking/travel";
 
 export type PackageCatalogItem = {
   _id: string;
@@ -165,6 +168,7 @@ export type BookingFormTravel =
       longDistanceRatePerKm?: number;
       /** One-way km. Missing = 100. */
       longDistanceThresholdKm?: number;
+      distanceRates?: TravelDistanceRate[];
     }
   /** One price per region, folded into the booking price. */
   | { kind: "region_fixed"; prices: RegionPrices; baseLocation: Address }
@@ -182,6 +186,7 @@ export type BookingFormTravel =
       longDistanceRatePerKm?: number;
       /** One-way km. Missing = 100. */
       longDistanceThresholdKm?: number;
+      distanceRates?: TravelDistanceRate[];
     };
 
 export type BookingFormCatalog = {
@@ -833,6 +838,7 @@ export function BookingForm({
         ratePerKm: distanceTravel.ratePerKm,
         longDistanceRatePerKm: distanceTravel.longDistanceRatePerKm,
         longDistanceThresholdKm: distanceTravel.longDistanceThresholdKm,
+        distanceRates: distanceTravel.distanceRates,
         distanceKmBySessionKey,
       })
     );

@@ -18,6 +18,7 @@ import {
 } from "@tabler/icons-react";
 
 import { EventEditorPage } from "@/components/catalog/EventEditorPage";
+import { EventTemplatesSheet } from "@/components/catalog/EventTemplatesSheet";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { StyleEditorPage } from "@/components/catalog/StyleEditorPage";
 import { StyleImageLibrary } from "@/components/catalog/StyleImageLibrary";
@@ -52,6 +53,7 @@ import type {
   DepositType,
   PackageDayMode,
   PackageSession,
+  PackageWalkInMode,
 } from "@/schemas/packageSchema";
 import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import type { RegionId, RegionPrices } from "@/schemas/settingSchema";
@@ -83,6 +85,7 @@ export type PackageItem = {
   region_prices?: RegionPrices;
   sessions?: PackageSession[];
   day_mode?: PackageDayMode;
+  walk_in_mode?: PackageWalkInMode;
   /** Which role this event is for. Missing = the account's first role. */
   role?: UserRole;
   order: number;
@@ -363,6 +366,7 @@ export function PackagesManager({
   const [styleImages, setStyleImages] = useState(initialStyleImages);
   const [addOns, setAddOns] = useState(initialAddOns);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -480,7 +484,7 @@ export function PackagesManager({
   }
 
   function openCreateForTab() {
-    if (activeTab === "packages") openEditor("event", null);
+    if (activeTab === "packages") setTemplatesOpen(true);
     else if (activeTab === "styles" || activeTab === "looks") openEditor("style", null);
     else openAddOnSheet(null);
   }
@@ -849,7 +853,15 @@ export function PackagesManager({
 
         <TabsContent value="packages" className="@container/catalog mt-0">
           {packages.length === 0 ? (
-            <EmptyCard>No events yet. Tap + to add your first event.</EmptyCard>
+            <button
+              type="button"
+              onClick={() => setTemplatesOpen(true)}
+              className="w-full text-left"
+            >
+              <EmptyCard>
+                No events yet. Tap to add from templates.
+              </EmptyCard>
+            </button>
           ) : (
             <SortableList
               items={packages}
@@ -1188,6 +1200,20 @@ export function PackagesManager({
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <EventTemplatesSheet
+        open={templatesOpen}
+        onOpenChange={setTemplatesOpen}
+        nextOrder={packages.length}
+        roles={roles}
+        onAdded={(added) => {
+          setPackages((current) =>
+            [...current, ...added].sort((a, b) => a.order - b.order)
+          );
+          router.refresh();
+        }}
+        onCreateCustom={() => openEditor("event", null)}
+      />
 
       <AlertDialog
         open={deleteTarget !== null}

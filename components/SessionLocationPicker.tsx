@@ -6,12 +6,14 @@ import { useLocale } from "@/components/LocaleProvider"
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker"
 import { formatLocationAddress, formatSessionSummary } from "@/utils/session"
 import type { Address } from "@/schemas/addressSchema"
+import type { PackageWalkInMode } from "@/schemas/packageSchema"
 import type { SessionForm } from "@/schemas/sessionSchema"
 
 type SessionLocationPickerProps = {
   sessions: SessionForm[]
   /** Stylist's saved place. Walk-in is offered only when this is set. */
   baseAddress: Address | null
+  walkInMode?: PackageWalkInMode
   sameLocationForAll: boolean
   onSameLocationForAllChange: (value: boolean) => void
   sharedWalkIn: boolean
@@ -60,6 +62,7 @@ function WalkInChoice({
 export function SessionLocationPicker({
   sessions,
   baseAddress,
+  walkInMode = "default",
   sameLocationForAll,
   onSameLocationForAllChange,
   sharedWalkIn,
@@ -74,6 +77,23 @@ export function SessionLocationPicker({
   const { t, intlLocale } = useLocale()
   const isSingleSession = sessions.length === 1
   const useSharedLocation = isSingleSession || sameLocationForAll
+  const canChooseWalkIn = Boolean(baseAddress) && walkInMode === "default"
+
+  if (walkInMode === "only" && baseAddress) {
+    return (
+      <WizardGlass className={wizardCardClassName}>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm font-medium text-foreground">
+            {t.walkInOnlyNotice}
+          </p>
+          <p className="text-sm text-foreground">
+            {formatLocationAddress(baseAddress)}
+          </p>
+          <p className="text-xs text-muted-foreground">{t.comeToYouHint}</p>
+        </CardContent>
+      </WizardGlass>
+    )
+  }
 
   return (
     <MapsProvider>
@@ -103,7 +123,7 @@ export function SessionLocationPicker({
                 ? formatSessionSummary(sessions[0], intlLocale)
                 : t.locationAllSessions}
             </p>
-            {baseAddress ? (
+            {canChooseWalkIn && baseAddress ? (
               <WalkInChoice
                 checked={sharedWalkIn}
                 onChange={onSharedWalkInChange}
@@ -135,7 +155,7 @@ export function SessionLocationPicker({
                 <p className="text-sm font-medium text-foreground">
                   {formatSessionSummary(session, intlLocale)}
                 </p>
-                {baseAddress ? (
+                {canChooseWalkIn && baseAddress ? (
                   <WalkInChoice
                     checked={session.walk_in === true}
                     onChange={(walkIn) =>

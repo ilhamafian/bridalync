@@ -79,6 +79,7 @@ import {
   showsMorningCallPrice,
 } from "@/utils/booking/morningCall";
 import { showsTravelFee } from "@/utils/booking/travelFee";
+import { getDistanceRates } from "@/utils/booking/travel";
 import {
   getStyleExtraRm,
   hasStyleExtras,
@@ -118,6 +119,7 @@ import type {
   DepositType,
   PackageDayMode,
   PackageSession,
+  PackageWalkInMode,
 } from "@/schemas/packageSchema";
 import { Client } from "@/schemas/clientSchema";
 import type { SessionForm } from "@/schemas/sessionSchema";
@@ -528,6 +530,7 @@ type ClientPackage = {
   region_prices?: RegionPrices;
   sessions?: PackageSession[];
   day_mode?: PackageDayMode;
+  walk_in_mode?: PackageWalkInMode;
   order: number;
   role?: UserRole;
 };
@@ -670,6 +673,8 @@ function toPackageOptions(packages: ClientPackage[]): PackageOption[] {
       id: normalizePackageId(pkg._id),
       name: pkg.name,
       description: pkg.description?.trim() || undefined,
+      dayMode:
+        getEventSessions(pkg).length > 1 ? getEventDayMode(pkg) : undefined,
     }))
     .filter((pkg) => pkg.id.length > 0);
 }
@@ -1498,6 +1503,7 @@ export default function ClientPage() {
               longDistanceRatePerKm: settings.travel.long_distance_rate_per_km,
               longDistanceThresholdKm:
                 settings.travel.long_distance_threshold_km,
+              distanceRates: getDistanceRates(settings.travel),
               timeSlots: settings.time_slots,
               sessions: distanceSessions,
               distanceKmBySessionKey,
@@ -1718,6 +1724,40 @@ export default function ClientPage() {
       }));
     });
   }, [sameLocationForAll, sharedLocation, sharedWalkIn, baseAddress, sessions.length]);
+
+  const selectedWalkInMode = selectedEvent?.walk_in_mode ?? "default";
+
+  useEffect(() => {
+    if (selectedWalkInMode === "only" && baseAddress) {
+      setSharedWalkIn(true);
+      setSharedLocation(null);
+      setSessions((current) => {
+        if (current.length === 0) return current;
+        const alreadySynced = current.every(
+          (session) => session.walk_in && session.location === baseAddress
+        );
+        if (alreadySynced) return current;
+        return current.map((session) => ({
+          ...session,
+          location: baseAddress,
+          walk_in: true,
+        }));
+      });
+      return;
+    }
+
+    if (selectedWalkInMode === "disabled") {
+      setSharedWalkIn(false);
+      setSessions((current) => {
+        if (!current.some((session) => session.walk_in)) return current;
+        return current.map((session) =>
+          session.walk_in
+            ? { ...session, location: undefined, walk_in: undefined }
+            : session
+        );
+      });
+    }
+  }, [selectedWalkInMode, baseAddress, sessions.length]);
 
   useEffect(() => {
     sessionRoadDistancesRef.current = sessionRoadDistances;
@@ -2729,6 +2769,7 @@ export default function ClientPage() {
                 <SessionLocationPicker
                   sessions={sessions}
                   baseAddress={baseAddress}
+                  walkInMode={selectedWalkInMode}
                   sameLocationForAll={sameLocationForAll}
                   onSameLocationForAllChange={(value) => {
                     setSameLocationForAll(value);

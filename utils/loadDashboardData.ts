@@ -67,6 +67,7 @@ import {
 } from "@/utils/payments";
 import type { BookingFormTravel } from "@/components/booking/BookingForm";
 import { getTravelPricing } from "@/utils/booking/regions";
+import { getDistanceRates } from "@/utils/booking/travel";
 
 function toBookingFormTravel(
   travel: TravelSetting,
@@ -84,6 +85,7 @@ function toBookingFormTravel(
         ratePerKm: travel.rate_per_km,
         longDistanceRatePerKm: travel.long_distance_rate_per_km,
         longDistanceThresholdKm: travel.long_distance_threshold_km,
+        distanceRates: getDistanceRates(travel),
       };
     case "region_fixed":
       return {
@@ -102,6 +104,7 @@ function toBookingFormTravel(
           ratePerKm: travel.rate_per_km,
           longDistanceRatePerKm: travel.long_distance_rate_per_km,
           longDistanceThresholdKm: travel.long_distance_threshold_km,
+          distanceRates: getDistanceRates(travel),
         };
       }
       return {
@@ -112,6 +115,7 @@ function toBookingFormTravel(
         ratePerKm: travel.rate_per_km,
         longDistanceRatePerKm: travel.long_distance_rate_per_km,
         longDistanceThresholdKm: travel.long_distance_threshold_km,
+        distanceRates: getDistanceRates(travel),
       };
   }
 }
@@ -127,6 +131,7 @@ function serializePackage(pkg: WithId<Package>): PackageItem {
     region_prices: pkg.region_prices,
     sessions: pkg.sessions,
     day_mode: pkg.day_mode,
+    ...(pkg.walk_in_mode ? { walk_in_mode: pkg.walk_in_mode } : {}),
     order: pkg.order,
     ...(pkg.role ? { role: pkg.role } : {}),
   };

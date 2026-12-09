@@ -83,7 +83,7 @@ function roundUpTravelFeeRm(amount: number): number {
   return Math.ceil(amount * 10) / 10;
 }
 
-/** Default one-way distance above which `longDistanceRatePerKm` applies to the whole trip. */
+/** Default one-way distance above which a single legacy long-distance rate applies. */
 export const LONG_DISTANCE_THRESHOLD_KM = 100;
 
 /** Stored threshold, or 100 km when the stylist hasn't set one. */
@@ -95,13 +95,50 @@ export function getLongDistanceThresholdKm(thresholdKm?: number) {
     : LONG_DISTANCE_THRESHOLD_KM;
 }
 
+/** One extra per-km rate. Past `overKm`, it replaces the standard rate for the whole trip. */
+export type TravelDistanceRate = {
+  overKm: number;
+  ratePerKm: number;
+};
+
+/**
+ * Extra rates from settings. `distance_rates` (including an empty list) is the
+ * source of truth once saved. Older settings fall back to the single
+ * long-distance rate.
+ */
+export function getDistanceRates(travel: {
+  long_distance_rate_per_km?: number | null;
+  long_distance_threshold_km?: number;
+  distance_rates?: { over_km: number; rate_per_km: number }[] | null;
+}): TravelDistanceRate[] {
+  if (travel.distance_rates) {
+    return [...travel.distance_rates]
+      .sort((left, right) => left.over_km - right.over_km)
+      .map((tier) => ({ overKm: tier.over_km, ratePerKm: tier.rate_per_km }));
+  }
+  if (
+    travel.long_distance_rate_per_km != null &&
+    Number.isFinite(travel.long_distance_rate_per_km)
+  ) {
+    return [
+      {
+        overKm: getLongDistanceThresholdKm(travel.long_distance_threshold_km),
+        ratePerKm: travel.long_distance_rate_per_km,
+      },
+    ];
+  }
+  return [];
+}
+
 export type CalculateTravelFeeInput = {
   sessions: TravelSessionInput[];
   timeSlots: TimeSlot[];
   ratePerKm: number;
   longDistanceRatePerKm?: number;
-  /** One-way km. Missing = `LONG_DISTANCE_THRESHOLD_KM`. */
+  /** One-way km. Missing = `LONG_DISTANCE_THRESHOLD_KM`. Used when `distanceRates` is omitted. */
   longDistanceThresholdKm?: number;
+  /** Extra rates. An empty list means no extra rate. Omitted = the single long-distance fields. */
+  distanceRates?: TravelDistanceRate[];
   distanceKmBySessionKey: Record<string, number | undefined>;
 };
 
@@ -109,12 +146,26 @@ export function getTravelRatePerKm(
   distanceKm: number,
   ratePerKm: number,
   longDistanceRatePerKm?: number,
-  longDistanceThresholdKm?: number
+  longDistanceThresholdKm?: number,
+  distanceRates?: TravelDistanceRate[]
 ) {
-  return distanceKm > getLongDistanceThresholdKm(longDistanceThresholdKm) &&
-    longDistanceRatePerKm != null
-    ? longDistanceRatePerKm
-    : ratePerKm;
+  const tiers = [
+    ...(distanceRates ??
+      (longDistanceRatePerKm != null
+        ? [
+            {
+              overKm: getLongDistanceThresholdKm(longDistanceThresholdKm),
+              ratePerKm: longDistanceRatePerKm,
+            },
+          ]
+        : [])),
+  ].sort((left, right) => left.overKm - right.overKm);
+
+  let rate = ratePerKm;
+  for (const tier of tiers) {
+    if (distanceKm > tier.overKm) rate = tier.ratePerKm;
+  }
+  return rate;
 }
 
 /** Round-trip travel fee: distanceKm × 2 × rate, grouped by slot/location rules. */
@@ -137,7 +188,8 @@ export function calculateTravelFeeRm(input: CalculateTravelFeeInput): number {
         distanceKm,
         input.ratePerKm,
         input.longDistanceRatePerKm,
-        input.longDistanceThresholdKm
+        input.longDistanceThresholdKm,
+        input.distanceRates
       );
   }
 

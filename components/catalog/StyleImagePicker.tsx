@@ -173,7 +173,8 @@ export function StyleImagePicker({
         <SheetContent
           side="bottom"
           contained
-          className="max-h-[85dvh] overflow-y-auto rounded-t-2xl"
+          overlayClassName="bg-black/10 supports-backdrop-filter:backdrop-blur-[2px]"
+          className="max-h-[85dvh] overflow-y-auto rounded-t-2xl border-white/60 bg-white/80 backdrop-blur-xl dark:border-white/15 dark:bg-zinc-950/75"
         >
           <SheetHeader className="pb-2">
             <SheetTitle>{single ? "Choose a photo" : "Choose photos"}</SheetTitle>

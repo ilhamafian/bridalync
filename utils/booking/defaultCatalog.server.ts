@@ -4,96 +4,19 @@ import { PackageModel } from "@/models/Package";
 import { StyleModel } from "@/models/Style";
 import { addOnSchema } from "@/schemas/addOnSchema";
 import { toIdString } from "@/schemas/objectId";
-import { packageSchema, packageUpdateSchema } from "@/schemas/packageSchema";
+import { packageUpdateSchema } from "@/schemas/packageSchema";
 import { lookUpdateSchema } from "@/schemas/lookSchema";
 import type { UserRole } from "@/schemas/roleSchema";
 import { styleUpdateSchema } from "@/schemas/styleSchema";
-
-const MUA_PACKAGES = [
-  { name: "Nikah", price: 800, deposit: 250, order: 0 },
-  { name: "Sanding", price: 800, deposit: 250, order: 1 },
-  { name: "Tunang", price: 450, deposit: 150, order: 2 },
-  { name: "Konvo", price: 450, deposit: 150, order: 3 },
-  { name: "Photoshoot", price: 450, deposit: 150, order: 4 },
-  { name: "Trial Makeup", price: 600, deposit: 200, order: 5 },
-] as const;
-
-const BRIDE_ASSISTANT_PACKAGES = MUA_PACKAGES.filter(
-  (pkg) => pkg.name !== "Trial Makeup"
-);
-
-const HS_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Hijab", order: 4 },
-] as const;
-
-const HAIR_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Hair", order: 4 },
-] as const;
-
-const GROOM_PACKAGES = [
-  { name: "Nikah", order: 0 },
-  { name: "Sanding", order: 1 },
-  { name: "Tunang", order: 2 },
-  { name: "Event", order: 3 },
-  { name: "Trial Groom", order: 4 },
-] as const;
 
 const ADD_ONS = [
   { name: "Gandik & Sanggul Lintang Setting", order: 0, price: 30 },
   { name: "Jahit Accessories Baju", order: 1, price: 30 },
 ] as const;
 
-function defaultPackagesForRole(role: UserRole) {
-  switch (role) {
-    case "brideassistant":
-      return BRIDE_ASSISTANT_PACKAGES;
-    case "hairstylist":
-      return HAIR_PACKAGES;
-    case "groomstylist":
-      return GROOM_PACKAGES;
-    case "hijabstylist":
-      return HS_PACKAGES;
-    default:
-      return MUA_PACKAGES;
-  }
-}
-
-function nextOrder(orders: number[]) {
-  return orders.reduce((max, order) => Math.max(max, order), -1) + 1;
-}
-
 function roleSeedsAddOns(role: UserRole) {
   return (
     role === "hijabstylist" || role === "hairstylist" || role === "groomstylist"
-  );
-}
-
-/** Default events for a role that has none yet. Styles start empty so users upload their own photos first. */
-export async function seedRoleIfEmpty(userId: string, role: UserRole) {
-  const packageModel = new PackageModel();
-  const packages = await packageModel.find({ user_id: userId });
-  if (packages.some((pkg) => pkg.role === role)) return;
-
-  const packageStart = nextOrder(packages.map((pkg) => pkg.order));
-  await Promise.all(
-    defaultPackagesForRole(role).map((pkg, index) =>
-      packageModel.create(
-        packageSchema.parse({
-          user_id: userId,
-          ...pkg,
-          role,
-          order: packageStart + index,
-        })
-      )
-    )
   );
 }
 
@@ -145,8 +68,8 @@ export async function backfillUntaggedCatalog(userId: string, role: UserRole) {
 
 /**
  * Keep catalogs aligned with the saved roles.
- * A previous sole role keeps untagged items. Each current role with no events is seeded.
- * Removing a role leaves its items saved.
+ * A previous sole role keeps untagged items.
+ * Events and styles start empty for new accounts so users pick from templates / upload photos.
  */
 export async function syncRoleCatalog(
   userId: string,
@@ -155,9 +78,6 @@ export async function syncRoleCatalog(
 ) {
   if (previous.length === 1 && previous[0]) {
     await backfillUntaggedCatalog(userId, previous[0]);
-  }
-  for (const role of next) {
-    await seedRoleIfEmpty(userId, role);
   }
   if (next.some(roleSeedsAddOns)) {
     await seedAddOnsIfEmpty(userId);

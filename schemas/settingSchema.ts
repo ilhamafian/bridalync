@@ -34,12 +34,38 @@ export const travelModeSchema = z.enum(["distance", "region", "hybrid"]);
 export const travelRegionModeSchema = z.enum(["fixed", "per_event"]);
 export const accommodationProviderSchema = z.enum(["self", "client"]);
 
+/** Extra per-km rates beyond the standard rate. */
+export const MAX_DISTANCE_RATES = 8;
+
+export const distanceRateSchema = z.object({
+  /** One-way kilometres. The rate replaces the standard rate past this distance. */
+  over_km: z.number().int().min(1).max(100_000),
+  /** RM per km, including 0. Applies to the whole round trip. */
+  rate_per_km: z.number().min(0),
+});
+
+export const distanceRatesSchema = z
+  .array(distanceRateSchema)
+  .max(MAX_DISTANCE_RATES)
+  .refine(
+    (rates) => new Set(rates.map((rate) => rate.over_km)).size === rates.length,
+    { message: "Each distance can only have one rate." }
+  );
+
 export const travelSettingSchema = z.object({
   enabled: z.boolean(),
   /** Missing = distance. */
   mode: travelModeSchema.optional(),
-  rate_per_km: z.number(),
+  /** RM per km for the whole round trip, including 0. */
+  rate_per_km: z.number().min(0),
   /**
+   * Extra rates that replace `rate_per_km` for the whole trip once the one-way
+   * distance is over `over_km`. The furthest matching distance wins. Missing
+   * falls back to the single `long_distance_rate_per_km` field.
+   */
+  distance_rates: distanceRatesSchema.optional(),
+  /**
+   * Single extra rate, kept in sync when `distance_rates` has one entry.
    * Replaces `rate_per_km` for the whole trip once the one-way distance is
    * over `long_distance_threshold_km`. Unset = same rate.
    */

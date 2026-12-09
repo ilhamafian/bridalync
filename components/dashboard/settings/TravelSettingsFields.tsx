@@ -1,7 +1,7 @@
 "use client";
 import { SettingsCard, SettingsList, GlassRadioGroup } from "@/components/dashboard/GlassCard";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   IconBed,
   IconCar,
@@ -9,26 +9,33 @@ import {
   IconEyeOff,
   IconMap,
   IconMapPin,
+  IconPlus,
   IconRoute,
+  IconTrash,
   IconUserHeart,
 } from "@tabler/icons-react";
 
 import { IconBadge, RowText, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
+import { Button } from "@/components/ui/button";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useVenueRegions, venueKey } from "@/hooks/use-venue-regions";
 import { cn } from "@/lib/utils";
 import type { Address } from "@/schemas/addressSchema";
-import type {
-  AccommodationProvider,
-  RegionId,
-  TravelMode,
-  TravelSetting,
+import {
+  MAX_DISTANCE_RATES,
+  type AccommodationProvider,
+  type RegionId,
+  type TravelMode,
+  type TravelSetting,
 } from "@/schemas/settingSchema";
 import { getRegionLabel, MALAYSIA_REGIONS } from "@/utils/booking/regions";
-import { LONG_DISTANCE_THRESHOLD_KM } from "@/utils/booking/travel";
+import {
+  getDistanceRates,
+  LONG_DISTANCE_THRESHOLD_KM,
+} from "@/utils/booking/travel";
 
 const MAX_LONG_DISTANCE_THRESHOLD_KM = 100_000;
 import type { StyleTerms } from "@/utils/styleTerms";
@@ -57,18 +64,45 @@ function savedLocation(travel: TravelSetting): Address | null {
 
 export type BaseRegionStatus = "none" | "loading" | "ready" | "error";
 
+type DistanceRateDraft = {
+  key: string;
+  overKm: string;
+  rate: string;
+};
+
+/** `0` stays visible. An empty field is not a saved rate. */
+function rateFieldValue(rate: number | null | undefined) {
+  return rate == null || Number.isNaN(rate) ? "" : String(rate);
+}
+
+function distanceRateDrafts(travel: TravelSetting): DistanceRateDraft[] {
+  const rates = getDistanceRates(travel);
+  if (rates.length > 0) {
+    return rates.map((tier, index) => ({
+      key: `distance-rate-${index}-${tier.overKm}`,
+      overKm: String(tier.overKm),
+      rate: rateFieldValue(tier.ratePerKm),
+    }));
+  }
+  return [
+    {
+      key: "distance-rate-0",
+      overKm: String(
+        travel.long_distance_threshold_km ?? LONG_DISTANCE_THRESHOLD_KM
+      ),
+      rate: "",
+    },
+  ];
+}
+
 export function useTravelSettingsForm(initial: TravelSetting) {
   const [saved, setSaved] = useState(initial);
   const [enabled, setEnabled] = useState(initial.enabled);
-  const [ratePerKm, setRatePerKm] = useState(
-    String(initial.rate_per_km || "")
+  const [ratePerKm, setRatePerKm] = useState(rateFieldValue(initial.rate_per_km));
+  const [distanceTiers, setDistanceTiers] = useState(() =>
+    distanceRateDrafts(initial)
   );
-  const [longDistanceRatePerKm, setLongDistanceRatePerKm] = useState(
-    String(initial.long_distance_rate_per_km ?? "")
-  );
-  const [longDistanceThresholdKm, setLongDistanceThresholdKm] = useState(
-    String(initial.long_distance_threshold_km ?? LONG_DISTANCE_THRESHOLD_KM)
-  );
+  const nextTierId = useRef(0);
   const [location, setLocation] = useState<Address | null>(
     savedLocation(initial)
   );
@@ -105,11 +139,8 @@ export function useTravelSettingsForm(initial: TravelSetting) {
   function reset(next: TravelSetting) {
     setSaved(next);
     setEnabled(next.enabled);
-    setRatePerKm(String(next.rate_per_km || ""));
-    setLongDistanceRatePerKm(String(next.long_distance_rate_per_km ?? ""));
-    setLongDistanceThresholdKm(
-      String(next.long_distance_threshold_km ?? LONG_DISTANCE_THRESHOLD_KM)
-    );
+    setRatePerKm(rateFieldValue(next.rate_per_km));
+    setDistanceTiers(distanceRateDrafts(next));
     setLocation(savedLocation(next));
     setMode(next.mode ?? "distance");
     setAccommodationBy(next.accommodation_by ?? "self");
@@ -157,11 +188,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     }
 
     if (enabled && mode === "hybrid") {
-      const rates = parseDistanceRates(
-        ratePerKm,
-        longDistanceRatePerKm,
-        longDistanceThresholdKm
-      );
+      const rates = parseDistanceRates(ratePerKm, distanceTiers);
       if ("error" in rates) return rates;
       if (!location) {
         return { error: "Pick a base location on the map." };
@@ -178,6 +205,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
           enabled: true,
           mode: "hybrid",
           rate_per_km: rates.ratePerKm,
+          distance_rates: rates.distanceRates,
           long_distance_rate_per_km: rates.longDistanceRatePerKm,
           long_distance_threshold_km: rates.longDistanceThresholdKm,
           region_mode: "per_event",
@@ -190,11 +218,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     }
 
     if (enabled) {
-      const rates = parseDistanceRates(
-        ratePerKm,
-        longDistanceRatePerKm,
-        longDistanceThresholdKm
-      );
+      const rates = parseDistanceRates(ratePerKm, distanceTiers);
       if ("error" in rates) return rates;
       if (!location) {
         return { error: "Pick a base location on the map." };
@@ -205,6 +229,7 @@ export function useTravelSettingsForm(initial: TravelSetting) {
           enabled: true,
           mode: "distance",
           rate_per_km: rates.ratePerKm,
+          distance_rates: rates.distanceRates,
           long_distance_rate_per_km: rates.longDistanceRatePerKm,
           long_distance_threshold_km: rates.longDistanceThresholdKm,
           location,
@@ -225,15 +250,51 @@ export function useTravelSettingsForm(initial: TravelSetting) {
     };
   }
 
+  function updateDistanceTier(
+    key: string,
+    patch: Partial<Pick<DistanceRateDraft, "overKm" | "rate">>
+  ) {
+    setDistanceTiers((current) =>
+      current.map((tier) => (tier.key === key ? { ...tier, ...patch } : tier))
+    );
+  }
+
+  function addDistanceTier() {
+    setDistanceTiers((current) => {
+      if (current.length >= MAX_DISTANCE_RATES) return current;
+      const highest = current.reduce((max, tier) => {
+        const km = Number(tier.overKm);
+        return Number.isInteger(km) && km > max ? km : max;
+      }, 0);
+      nextTierId.current += 1;
+      return [
+        ...current,
+        {
+          key: `distance-rate-new-${nextTierId.current}`,
+          overKm: String(
+            highest > 0 ? highest + 50 : LONG_DISTANCE_THRESHOLD_KM
+          ),
+          rate: "",
+        },
+      ];
+    });
+  }
+
+  function removeDistanceTier(key: string) {
+    setDistanceTiers((current) =>
+      current.length <= 1 ? current : current.filter((tier) => tier.key !== key)
+    );
+  }
+
   return {
     enabled,
     setEnabled,
     ratePerKm,
     setRatePerKm,
-    longDistanceRatePerKm,
-    setLongDistanceRatePerKm,
-    longDistanceThresholdKm,
-    setLongDistanceThresholdKm,
+    distanceTiers,
+    updateDistanceTier,
+    addDistanceTier,
+    removeDistanceTier,
     location,
     setLocation,
     mode,
@@ -260,62 +321,102 @@ export type TravelSettingsForm = ReturnType<typeof useTravelSettingsForm>;
 
 function parseDistanceRates(
   ratePerKm: string,
-  longDistanceRatePerKm: string,
-  longDistanceThresholdKm: string
+  tiers: DistanceRateDraft[]
 ):
   | {
       ratePerKm: number;
+      distanceRates: { over_km: number; rate_per_km: number }[];
+      /** Set only when there is exactly one extra rate, for older readers. */
       longDistanceRatePerKm: number | null;
       longDistanceThresholdKm: number;
     }
   | { error: string } {
-  const parsedRate = Number.parseFloat(ratePerKm);
-  if (Number.isNaN(parsedRate) || parsedRate < 0) {
+  const rateRaw = ratePerKm.trim();
+  const parsedRate = Number.parseFloat(rateRaw);
+  if (rateRaw === "" || Number.isNaN(parsedRate) || parsedRate < 0) {
     return { error: "Enter a valid travel rate per km." };
   }
 
-  const longDistanceRaw = longDistanceRatePerKm.trim();
-  const parsedLongDistanceRate =
-    longDistanceRaw === "" ? null : Number.parseFloat(longDistanceRaw);
-  if (
-    parsedLongDistanceRate !== null &&
-    (Number.isNaN(parsedLongDistanceRate) || parsedLongDistanceRate < 0)
-  ) {
-    return { error: "Enter a valid rate for longer trips." };
+  const distanceRates: { over_km: number; rate_per_km: number }[] = [];
+  const seenKm = new Set<number>();
+  let blankThreshold = LONG_DISTANCE_THRESHOLD_KM;
+  for (const tier of tiers) {
+    const tierRateRaw = tier.rate.trim();
+    const overKm = Number(tier.overKm.trim());
+    const kmValid =
+      Number.isInteger(overKm) &&
+      overKm >= 1 &&
+      overKm <= MAX_LONG_DISTANCE_THRESHOLD_KM;
+    if (tierRateRaw === "") {
+      if (tiers.length > 1) {
+        return { error: "Enter a rate for each distance, or remove it." };
+      }
+      if (!kmValid) {
+        return {
+          error: "Enter a whole number of km for when each rate starts.",
+        };
+      }
+      blankThreshold = overKm;
+      continue;
+    }
+    const tierRate = Number.parseFloat(tierRateRaw);
+    if (Number.isNaN(tierRate) || tierRate < 0) {
+      return { error: "Enter a valid rate for each distance." };
+    }
+    if (!kmValid) {
+      return {
+        error: "Enter a whole number of km for when each rate starts.",
+      };
+    }
+    if (seenKm.has(overKm)) {
+      return { error: "Each distance can only have one rate." };
+    }
+    seenKm.add(overKm);
+    distanceRates.push({ over_km: overKm, rate_per_km: tierRate });
   }
 
-  const thresholdRaw = longDistanceThresholdKm.trim();
-  const parsedThreshold =
-    thresholdRaw === ""
-      ? LONG_DISTANCE_THRESHOLD_KM
-      : Number(thresholdRaw);
-  if (
-    !Number.isInteger(parsedThreshold) ||
-    parsedThreshold < 1 ||
-    parsedThreshold > MAX_LONG_DISTANCE_THRESHOLD_KM
-  ) {
-    return {
-      error: "Enter a whole number of km for when the higher rate starts.",
-    };
-  }
-
+  distanceRates.sort((left, right) => left.over_km - right.over_km);
+  const only = distanceRates.length === 1 ? distanceRates[0] : null;
   return {
     ratePerKm: parsedRate,
-    longDistanceRatePerKm: parsedLongDistanceRate,
-    longDistanceThresholdKm: parsedThreshold,
+    distanceRates,
+    longDistanceRatePerKm: only ? only.rate_per_km : null,
+    longDistanceThresholdKm: only ? only.over_km : blankThreshold,
   };
 }
 
-/** Example sentence; distances at or under the threshold use the standard rate. */
-function longDistanceExample(thresholdRaw: string) {
-  const parsed = Number(thresholdRaw.trim());
-  const threshold =
-    Number.isInteger(parsed) && parsed > 0
-      ? parsed
-      : LONG_DISTANCE_THRESHOLD_KM;
+function formatExampleNumber(amount: number) {
+  const rounded = Math.round(amount * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+/** Example sentence. Distances at or under a threshold keep the cheaper rate. */
+function longDistanceExample(
+  standardRaw: string,
+  tiers: DistanceRateDraft[]
+) {
+  const standardParsed = Number.parseFloat(standardRaw);
+  const standard =
+    Number.isFinite(standardParsed) && standardParsed >= 0 ? standardParsed : 1;
+  const filled = tiers
+    .map((tier) => ({
+      overKm: Number(tier.overKm),
+      rate: Number.parseFloat(tier.rate),
+    }))
+    .filter(
+      (tier) =>
+        Number.isInteger(tier.overKm) &&
+        tier.overKm > 0 &&
+        Number.isFinite(tier.rate) &&
+        tier.rate >= 0
+    )
+    .sort((left, right) => left.overKm - right.overKm);
+  const threshold = filled[0]?.overKm ?? LONG_DISTANCE_THRESHOLD_KM;
   const nearKm = Math.min(10, threshold);
-  const farKm = threshold + 20;
-  return `For example, ${nearKm} km away at RM 1/km adds RM ${nearKm * 2}, and ${farKm} km at RM 1.50/km adds RM ${farKm * 3}.`;
+  const far = filled[filled.length - 1];
+  const farKm = (far?.overKm ?? threshold) + 20;
+  const farRate = far?.rate ?? 1.5;
+  return `For example, ${nearKm} km away at RM ${formatExampleNumber(standard)}/km adds RM ${formatExampleNumber(nearKm * 2 * standard)}, and ${farKm} km at RM ${formatExampleNumber(farRate)}/km adds RM ${formatExampleNumber(farKm * 2 * farRate)}.`;
 }
 
 function RateRow({
@@ -365,16 +466,22 @@ function RateRow({
 }
 
 function LongDistanceRateRow({
+  tierKey,
   thresholdKm,
   onThresholdChange,
   rate,
   onRateChange,
+  onRemove,
 }: {
+  tierKey: string;
   thresholdKm: string;
   onThresholdChange: (value: string) => void;
   rate: string;
   onRateChange: (value: string) => void;
+  onRemove?: () => void;
 }) {
+  const kmId = `travel-distance-km-${tierKey}`;
+  const rateId = `travel-distance-rate-${tierKey}`;
   return (
     <div
       className={cn(
@@ -384,9 +491,9 @@ function LongDistanceRateRow({
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-          <label htmlFor="travel-long-distance-km">Over</label>
+          <label htmlFor={kmId}>Over</label>
           <input
-            id="travel-long-distance-km"
+            id={kmId}
             type="number"
             min={1}
             max={MAX_LONG_DISTANCE_THRESHOLD_KM}
@@ -394,7 +501,7 @@ function LongDistanceRateRow({
             inputMode="numeric"
             value={thresholdKm}
             onChange={(event) => onThresholdChange(event.target.value)}
-            aria-label="Kilometres before the higher rate"
+            aria-label="Kilometres before this rate"
             className="h-7 w-20 rounded-md border border-border bg-white/60 px-1 text-center text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 dark:bg-white/5"
           />
           <span>km</span>
@@ -404,20 +511,33 @@ function LongDistanceRateRow({
           distance.
         </span>
       </div>
-      <div className="flex h-9 w-32 shrink-0 items-center rounded-md border border-border bg-white/60 px-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 dark:bg-white/5">
-        <span className="pr-1 text-muted-foreground">RM</span>
-        <input
-          id="travel-long-distance-rate"
-          type="number"
-          min="0"
-          step="0.01"
-          inputMode="decimal"
-          value={rate}
-          onChange={(event) => onRateChange(event.target.value)}
-          placeholder="—"
-          aria-label="Rate per km past that distance"
-          className="h-full w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted-foreground"
-        />
+        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex h-9 w-32 items-center rounded-md border border-border bg-white/60 px-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 dark:bg-white/5">
+          <span className="pr-1 text-muted-foreground">RM</span>
+          <input
+            id={rateId}
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            value={rate}
+            onChange={(event) => onRateChange(event.target.value)}
+            placeholder="—"
+            aria-label="Rate per km past that distance"
+            className="h-full w-full min-w-0 bg-transparent text-right outline-none placeholder:text-muted-foreground"
+          />
+        </div>
+        {onRemove ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove the rate over ${thresholdKm || "this"} km`}
+            onClick={onRemove}
+          >
+            <IconTrash />
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -546,7 +666,21 @@ export function TravelSettingsFields({
 
       {enabled && (mode === "distance" || mode === "hybrid") ? (
         <>
-        <SettingsSection title="Rate">
+        <SettingsSection
+          title="Rate"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={form.distanceTiers.length >= MAX_DISTANCE_RATES}
+              onClick={form.addDistanceTier}
+            >
+              <IconPlus />
+              Add
+            </Button>
+          }
+        >
           <SettingsList>
             <RateRow
               id="travel-rate-per-km"
@@ -554,17 +688,30 @@ export function TravelSettingsFields({
               description="Per km, charged as a round trip."
               value={form.ratePerKm}
               onChange={form.setRatePerKm}
-              placeholder="1.00"
+              placeholder="0.00"
             />
-            <LongDistanceRateRow
-              thresholdKm={form.longDistanceThresholdKm}
-              onThresholdChange={form.setLongDistanceThresholdKm}
-              rate={form.longDistanceRatePerKm}
-              onRateChange={form.setLongDistanceRatePerKm}
-            />
+            {form.distanceTiers.map((tier) => (
+              <LongDistanceRateRow
+                key={tier.key}
+                tierKey={tier.key}
+                thresholdKm={tier.overKm}
+                onThresholdChange={(value) =>
+                  form.updateDistanceTier(tier.key, { overKm: value })
+                }
+                rate={tier.rate}
+                onRateChange={(value) =>
+                  form.updateDistanceTier(tier.key, { rate: value })
+                }
+                onRemove={
+                  form.distanceTiers.length > 1
+                    ? () => form.removeDistanceTier(tier.key)
+                    : undefined
+                }
+              />
+            ))}
           </SettingsList>
           <p className="text-xs text-muted-foreground">
-            {longDistanceExample(form.longDistanceThresholdKm)}
+            {longDistanceExample(form.ratePerKm, form.distanceTiers)}
             {mode === "hybrid"
               ? " This rate applies inside your base state."
               : ""}
