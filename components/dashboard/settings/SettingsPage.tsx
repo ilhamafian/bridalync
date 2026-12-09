@@ -10,7 +10,7 @@ import {
   getSettingsCategoryMeta,
   SETTINGS_GROUPS,
 } from "@/components/dashboard/settings/categories";
-import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
+import { useAccountRoles, useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { IconBadge, RowText, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import {
   AlertDialog,
@@ -112,6 +112,7 @@ export function SettingsMenu({
   activeCategory?: SettingsCategory | null;
 }) {
   const styleTerms = useStyleTerms();
+  const accountRoles = useAccountRoles();
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,7 +122,8 @@ export function SettingsMenu({
             {group.categories.map((category) => {
               const { label, description, icon } = getSettingsCategoryMeta(
                 category,
-                styleTerms
+                styleTerms,
+                accountRoles
               );
               const isActive = category === activeCategory;
               return (

@@ -15,6 +15,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { CompanyLogoUpload } from "@/components/CompanyLogoUpload";
 import { PaymentQrUpload } from "@/components/PaymentQrUpload";
 import { glassCardClassName } from "@/components/dashboard/HomeBookingCard";
@@ -61,7 +62,9 @@ import {
   type OnboardingUser,
 } from "@/schemas/onboardingSchema";
 import {
-  getDefaultChargeBy,
+  chargeByDefaultsDisagree,
+  getUserRoles,
+  sharedDefaultChargeBy,
   userRoleSchema,
   type UserRole,
 } from "@/schemas/roleSchema";
@@ -76,8 +79,8 @@ const STEP_CONFIG: Record<
   { title: string; description: string }
 > = {
   role: {
-    title: "Choose your role",
-    description: "Tell clients what services you offer.",
+    title: "Choose your roles",
+    description: "Pick one or two. They share one calendar, with their own events and prices.",
   },
   travel: {
     title: "Travel settings",
@@ -300,7 +303,10 @@ function OnboardingPageContent() {
   const [step, setStep] = useState<OnboardingStepId>("role");
   const [user, setUser] = useState<OnboardingUser | null>(null);
   const [roles, setRoles] = useState<RoleOption[]>([]);
-  const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
+  const [selectedRoles, setSelectedRoles] = useState<UserRole[]>([]);
+  const [chargeByChoice, setChargeByChoice] = useState<"package" | "style" | null>(
+    null
+  );
   const travelForm = useTravelSettingsForm(DEFAULT_ONBOARDING_TRAVEL);
   const [companyName, setCompanyName] = useState("");
   const [termsAndConditions, setTermsAndConditions] = useState(
@@ -339,8 +345,16 @@ function OnboardingPageContent() {
       .then((data) => {
         if (data?.user) {
           setUser(data.user);
-          const savedRole = userRoleSchema.safeParse(data.user.role);
-          if (savedRole.success) setSelectedRole(savedRole.data);
+          const savedRoles = getUserRoles({
+            roles: Array.isArray(data.user.roles)
+              ? data.user.roles.flatMap((role: unknown) => {
+                  const parsed = userRoleSchema.safeParse(role);
+                  return parsed.success ? [parsed.data] : [];
+                })
+              : undefined,
+            role: userRoleSchema.safeParse(data.user.role).data,
+          });
+          if (savedRoles.length > 0) setSelectedRoles(savedRoles);
           if (data.user.name) setDisplayName(data.user.name);
           if (data.user.username) setUsername(data.user.username);
           if (data.user.mobile) setMobile(data.user.mobile);
@@ -432,9 +446,27 @@ function OnboardingPageContent() {
     }
   }
 
+  function toggleRole(role: UserRole) {
+    setSelectedRoles((current) => {
+      if (current.includes(role)) return current.filter((item) => item !== role);
+      if (current.length >= 2) return current;
+      return [...current, role];
+    });
+    setChargeByChoice(null);
+    setError(null);
+  }
+
+  function resolvedChargeBy(): "package" | "style" {
+    return chargeByChoice ?? sharedDefaultChargeBy(selectedRoles) ?? "package";
+  }
+
   function handleContinueFromRole() {
-    if (!selectedRole) {
+    if (selectedRoles.length === 0) {
       setError("Choose a role to continue.");
+      return;
+    }
+    if (chargeByDefaultsDisagree(selectedRoles) && !chargeByChoice) {
+      setError("Choose how you charge clients.");
       return;
     }
 
@@ -443,7 +475,7 @@ function OnboardingPageContent() {
   }
 
   async function handleContinueFromTravel() {
-    if (!selectedRole) {
+    if (selectedRoles.length === 0) {
       setError("Choose a role to continue.");
       return;
     }
@@ -452,7 +484,7 @@ function OnboardingPageContent() {
       travelForm.enabled &&
       (travelForm.mode === "region" || travelForm.mode === "hybrid")
         ? "package"
-        : getDefaultChargeBy(selectedRole);
+        : resolvedChargeBy();
     const result = travelForm.buildTravel();
     if ("error" in result) {
       setError(result.error);
@@ -462,7 +494,8 @@ function OnboardingPageContent() {
     await runStep(
       {
         step: "role_travel",
-        role: selectedRole,
+        role: selectedRoles[0],
+        roles: selectedRoles,
         charge_by: chargeBy,
         travel: result.travel,
       },
@@ -647,29 +680,67 @@ function OnboardingPageContent() {
           ) : (
             <div className="flex w-full flex-col gap-4">
               {step === "role" && (
-                <SettingsSection title="Your role">
-                  <RadioGroup
-                    value={selectedRole ?? ""}
-                    onValueChange={(value) => {
-                      const parsed = userRoleSchema.safeParse(value);
-                      if (!parsed.success) return;
-                      setSelectedRole(parsed.data);
-                      setError(null);
-                    }}
-                    className={settingsListClassName}
-                  >
-                    {roles.map((role) => (
-                      <label
-                        key={role.value}
-                        className={cn(settingsRowClassName, "cursor-pointer")}
-                      >
-                        <IconBadge icon={ROLE_ICONS[role.value]} />
-                        <RowText title={role.label} />
-                        <RadioGroupItem value={role.value} aria-label={role.label} />
-                      </label>
-                    ))}
-                  </RadioGroup>
+                <>
+                <SettingsSection title="Your roles">
+                  <div className={settingsListClassName}>
+                    {roles.map((role) => {
+                      const checked = selectedRoles.includes(role.value);
+                      const locked = !checked && selectedRoles.length >= 2;
+                      return (
+                        <label
+                          key={role.value}
+                          className={cn(
+                            settingsRowClassName,
+                            locked ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+                          )}
+                        >
+                          <IconBadge icon={ROLE_ICONS[role.value]} />
+                          <RowText title={role.label} />
+                          <Checkbox
+                            checked={checked}
+                            disabled={locked}
+                            onCheckedChange={() => toggleRole(role.value)}
+                            aria-label={role.label}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Choose up to two.</p>
                 </SettingsSection>
+                {chargeByDefaultsDisagree(selectedRoles) ? (
+                  <SettingsSection title="Charge clients by">
+                    <RadioGroup
+                      value={chargeByChoice ?? ""}
+                      onValueChange={(value) => {
+                        if (value === "package" || value === "style") {
+                          setChargeByChoice(value);
+                          setError(null);
+                        }
+                      }}
+                      className={settingsListClassName}
+                    >
+                      <label className={cn(settingsRowClassName, "cursor-pointer")}>
+                        <RowText
+                          title="By event"
+                          description="One price for the event."
+                        />
+                        <RadioGroupItem value="package" aria-label="By event" />
+                      </label>
+                      <label className={cn(settingsRowClassName, "cursor-pointer")}>
+                        <RowText
+                          title="By style"
+                          description="A price for each style or look."
+                        />
+                        <RadioGroupItem value="style" aria-label="By style" />
+                      </label>
+                    </RadioGroup>
+                    <p className="text-xs text-muted-foreground">
+                      These services usually charge differently. This applies to the whole account.
+                    </p>
+                  </SettingsSection>
+                ) : null}
+                </>
               )}
 
               {step === "travel" && (
@@ -677,9 +748,13 @@ function OnboardingPageContent() {
                   <TravelSettingsFields
                     form={travelForm}
                     chargeBy={
-                      selectedRole ? getDefaultChargeBy(selectedRole) : "package"
+                      selectedRoles.length > 0 ? resolvedChargeBy() : "package"
                     }
-                    styleTerms={getStyleTerms(selectedRole)}
+                    styleTerms={getStyleTerms(
+                      selectedRoles.find((role) => role !== "makeupartist") ??
+                        selectedRoles[0] ??
+                        null
+                    )}
                   />
                 </PaymentMethodProvider>
               )}
@@ -971,7 +1046,9 @@ function OnboardingPageContent() {
                     isSubmitting ||
                     isUploadingLogo ||
                     isUploadingQr ||
-                    (step === "role" && !selectedRole)
+                    (step === "role" &&
+                      (selectedRoles.length === 0 ||
+                        (chargeByDefaultsDisagree(selectedRoles) && !chargeByChoice)))
                   }
                   onClick={() => {
                     if (step === "role") handleContinueFromRole();

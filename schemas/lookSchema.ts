@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { userRoleSchema } from "@/schemas/roleSchema";
 import { styleVariantSchema } from "@/schemas/styleSchema";
 
 export const MAX_LOOK_VARIANT_IMAGES = 5;
@@ -14,6 +15,8 @@ export const lookSchema = z.object({
     user_id: z.string(),
     name: z.string().min(1),
     order: z.number(),
+    /** Makeup artist, when the account also offers another role. Missing = their first role. */
+    role: userRoleSchema.optional(),
     variants: z.array(lookVariantSchema),
     created_at: z.coerce.date().optional(),
     updated_at: z.coerce.date().optional(),

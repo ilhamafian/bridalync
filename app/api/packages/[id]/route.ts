@@ -2,15 +2,11 @@ import { NextRequest } from "next/server";
 import { WithId } from "mongodb";
 
 import { PackageModel } from "@/models/Package";
-import {
-  packageSchema,
-  packageUpdateSchema,
-  type Package,
-} from "@/schemas/packageSchema";
+import { packageUpdateSchema, type Package } from "@/schemas/packageSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
+import { eventRoleForSave } from "@/utils/booking/catalogRoles";
 
 function serializePackage(pkg: WithId<Package>) {
   return {
@@ -19,12 +15,8 @@ function serializePackage(pkg: WithId<Package>) {
   };
 }
 
-async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+async function getAuthorizedUser() {
+  return requireCatalogUser("any");
 }
 
 async function getOwnedPackage(id: string, userId: string) {
@@ -40,13 +32,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedPackage(id, userId);
+    const existing = await getOwnedPackage(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Package not found" }, 404);
     }
@@ -57,9 +49,21 @@ export async function PATCH(
       return createResponse({ error: parsed.error.format() }, 400);
     }
 
+    const assigned = eventRoleForSave(
+      auth.roles,
+      parsed.data.role,
+      existing.role
+    );
+    if (!assigned.ok) {
+      return createResponse({ error: assigned.error }, 400);
+    }
+
     await new PackageModel().update(
       id,
-      parsed.data as Partial<Package>,
+      {
+        ...parsed.data,
+        ...(assigned.role ? { role: assigned.role } : {}),
+      } as Partial<Package>,
       packageUpdateSchema
     );
 
@@ -79,13 +83,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getAuthorizedUserId();
-    if (!userId) {
+    const auth = await getAuthorizedUser();
+    if (!auth) {
       return createResponse({ error: "Unauthorized" }, 401);
     }
 
     const { id } = await params;
-    const existing = await getOwnedPackage(id, userId);
+    const existing = await getOwnedPackage(id, auth.userId);
     if (!existing) {
       return createResponse({ error: "Package not found" }, 404);
     }

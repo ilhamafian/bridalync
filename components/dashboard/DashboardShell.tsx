@@ -111,9 +111,15 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       buildHotDateCatalog(
         data.bookings.chargeBy,
         data.bookings.packages,
-        data.bookings.styles
+        data.bookings.styles,
+        data.profile.initialProfile.roles ?? []
       ),
-    [data.bookings.chargeBy, data.bookings.packages, data.bookings.styles]
+    [
+      data.bookings.chargeBy,
+      data.bookings.packages,
+      data.bookings.styles,
+      data.profile.initialProfile.roles,
+    ]
   );
   const bookingDetailsId = getBookingDetailsId(pathname);
   const bookingFormTarget = getBookingFormTarget(pathname);
@@ -222,7 +228,10 @@ export function DashboardShell({ data }: { data: DashboardData }) {
   }, [active, bookingDetailsId, bookingFormId, settingsCategory, catalogEditorKey]);
 
   return (
-    <StyleTermsProvider role={data.profile.initialProfile.role}>
+    <StyleTermsProvider
+      role={data.profile.initialProfile.role}
+      roles={data.profile.initialProfile.roles}
+    >
     <PaymentMethodProvider
       initialMethod={data.settings.initialSettings.payment.method}
     >
@@ -390,6 +399,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
           packages={data.packages}
           email={data.profile.initialProfile.email}
           role={data.profile.initialProfile.role}
+          roles={data.profile.initialProfile.roles}
         />
       </Section>
 

@@ -25,15 +25,26 @@ import {
 
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { CompanyLogoUpload } from "@/components/CompanyLogoUpload";
-import { IconBadge, RowText, SettingsFeedback, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
+import { IconBadge, RowText, SettingsFeedback, SettingsSection, settingsListClassName, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import {
   TravelSettingsFields,
   useTravelSettingsForm,
 } from "@/components/dashboard/settings/TravelSettingsFields";
 import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { PaymentQrUpload } from "@/components/PaymentQrUpload";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
@@ -42,7 +53,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Address } from "@/schemas/addressSchema";
 import type { ClientInfoSetting } from "@/schemas/clientInfoSchema";
-import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
+import {
+  formatRoleList,
+  getUserRoles,
+  USER_ROLE_LABELS,
+  type UserRole,
+} from "@/schemas/roleSchema";
 import { usesLooks } from "@/utils/styleTerms";
 import {
   getDefaultTimeSlots,
@@ -281,6 +297,7 @@ export function SettingsManager({
   hasStripeAccount,
   freelancerName,
   initialRole,
+  initialRoles,
   onChargeByChange,
   onTravelChange,
   onPaymentMethodChange,
@@ -291,6 +308,7 @@ export function SettingsManager({
   hasStripeAccount: boolean;
   freelancerName: string;
   initialRole: UserRole | null;
+  initialRoles?: readonly UserRole[] | null;
   onChargeByChange?: (chargeBy: SettingsItem["charge_by"]) => void;
   onTravelChange?: (travel: SettingsItem["travel"]) => void;
   onPaymentMethodChange?: (method: PaymentMethod) => void;
@@ -298,8 +316,10 @@ export function SettingsManager({
   const styleTerms = useStyleTerms();
   const [settings, setSettings] = useState(initialSettings);
   const [chargeBy, setChargeBy] = useState(initialSettings.charge_by);
-  const [savedRole, setSavedRole] = useState(initialRole);
-  const [role, setRole] = useState(initialRole);
+  const startingRoles = getUserRoles({ roles: initialRoles, role: initialRole });
+  const [savedRoles, setSavedRoles] = useState<UserRole[]>(startingRoles);
+  const [selectedRoles, setSelectedRoles] = useState<UserRole[]>(startingRoles);
+  const [removeRolesOpen, setRemoveRolesOpen] = useState(false);
   const travelForm = useTravelSettingsForm(initialSettings.travel);
   const [balanceDueBefore, setBalanceDueBefore] = useState(
     String(initialSettings.payment.balance_due_before)
@@ -507,20 +527,39 @@ export function SettingsManager({
     }
   }
 
-  async function saveRole(nextRole: UserRole) {
+  function toggleRole(next: UserRole) {
+    setSelectedRoles((current) => {
+      if (current.includes(next)) return current.filter((role) => role !== next);
+      if (current.length >= 2) return current;
+      return [...current, next];
+    });
+  }
+
+  function rolesChanged() {
+    return (
+      savedRoles.length !== selectedRoles.length ||
+      savedRoles.some((role, index) => role !== selectedRoles[index])
+    );
+  }
+
+  function removedRoleLabels() {
+    return formatRoleList(savedRoles.filter((role) => !selectedRoles.includes(role)));
+  }
+
+  async function saveRoles(nextRoles: UserRole[]) {
     const response = await fetch("/api/role", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: nextRole }),
+      body: JSON.stringify({ roles: nextRoles }),
     });
     if (!response.ok) {
       setSectionError((current) => ({
         ...current,
-        charge_by: "Failed to save your role.",
+        charge_by: "Failed to save your roles.",
       }));
       return false;
     }
-    setSavedRole(nextRole);
+    setSavedRoles(nextRoles);
     return true;
   }
 
@@ -538,11 +577,24 @@ export function SettingsManager({
       return;
     }
 
-    const roleChanged = role !== null && role !== savedRole;
+    if (selectedRoles.length === 0) {
+      setSectionError((current) => ({
+        ...current,
+        charge_by: "Choose at least one role.",
+      }));
+      return;
+    }
+
+    const roleChanged = rolesChanged();
+    if (roleChanged && removedRoleLabels() && !removeRolesOpen) {
+      setRemoveRolesOpen(true);
+      return;
+    }
+    setRemoveRolesOpen(false);
     if (roleChanged) {
       clearSectionFeedback("charge_by");
       setSavingSection("charge_by");
-      const ok = await saveRole(role).finally(() => setSavingSection(null));
+      const ok = await saveRoles(selectedRoles).finally(() => setSavingSection(null));
       if (!ok) return;
     }
 
@@ -852,7 +904,7 @@ export function SettingsManager({
               <IconBadge icon={IconPackage} />
               <RowText
                 title="By event"
-                description="Recommended for makeup artists"
+                description="One price for the event."
               />
               <RadioGroupItem value="package" aria-label="By event" />
             </label>
@@ -860,11 +912,7 @@ export function SettingsManager({
               <IconBadge icon={IconSparkles} />
               <RowText
                 title={`By ${styleTerms.one}`}
-                description={
-                  styleTerms.kind === "look"
-                    ? "Recommended for hijab stylists"
-                    : "Recommended for hijab stylists, groom stylists, and hairstylists"
-                }
+                description={`A price for each ${styleTerms.one}.`}
               />
               <RadioGroupItem value="style" aria-label={`By ${styleTerms.one}`} />
             </label>
@@ -882,37 +930,74 @@ export function SettingsManager({
             </p>
           ) : null}
         </SettingsSection>
-        <SettingsSection title="Your role">
-          <GlassRadioGroup
-            value={role ?? ""}
-            onValueChange={(value) => setRole(value as UserRole)}
-          >
-            {ROLE_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className={cn(settingsRowClassName, "cursor-pointer")}
-              >
-                <IconBadge icon={option.icon} />
-                <RowText title={USER_ROLE_LABELS[option.value]} />
-                <RadioGroupItem
-                  value={option.value}
-                  aria-label={USER_ROLE_LABELS[option.value]}
-                />
-              </label>
-            ))}
-          </GlassRadioGroup>
+        <SettingsSection title="Your roles">
+          <div className={settingsListClassName}>
+            {ROLE_OPTIONS.map((option) => {
+              const checked = selectedRoles.includes(option.value);
+              const locked = !checked && selectedRoles.length >= 2;
+              return (
+                <label
+                  key={option.value}
+                  className={cn(
+                    settingsRowClassName,
+                    locked ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+                  )}
+                >
+                  <IconBadge icon={option.icon} />
+                  <RowText title={USER_ROLE_LABELS[option.value]} />
+                  <Checkbox
+                    checked={checked}
+                    disabled={locked}
+                    onCheckedChange={() => toggleRole(option.value)}
+                    aria-label={USER_ROLE_LABELS[option.value]}
+                  />
+                </label>
+              );
+            })}
+          </div>
           <p className="text-xs text-muted-foreground">
-            Shown on your booking page. Changing it doesn&apos;t change how you
-            charge clients.
+            Shown on your booking page as{" "}
+            {selectedRoles.length > 0
+              ? formatRoleList(selectedRoles)
+              : "your role"}
+            . Choose up to two. They share one calendar. Changing roles
+            doesn&apos;t change how you charge clients.
           </p>
-          {role && savedRole && usesLooks(role) !== usesLooks(savedRole) ? (
+          {savedRoles.some((role) => usesLooks(role)) !==
+          selectedRoles.some((role) => usesLooks(role)) ? (
             <p className="text-xs text-amber-700 dark:text-amber-400">
-              {usesLooks(role)
-                ? "Makeup artists offer looks instead of styles. Your current styles won't be shown to clients; add your looks in Events & looks."
-                : "Only makeup artists offer looks. Your current looks won't be shown to clients; add your styles in Events & styles."}
+              {selectedRoles.some((role) => usesLooks(role))
+                ? "Makeup artists offer looks as well as styles. Styles for your other role stay available."
+                : "Only makeup artists offer looks. Your current looks won't be shown to clients until you add that role back."}
+            </p>
+          ) : null}
+          {savedRoles.some((role) => !usesLooks(role)) &&
+          selectedRoles.length > 0 &&
+          selectedRoles.every((role) => usesLooks(role)) ? (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Your current styles won&apos;t be shown to clients until you add
+              that role back. Add your looks in Events & looks.
             </p>
           ) : null}
         </SettingsSection>
+        <AlertDialog open={removeRolesOpen} onOpenChange={setRemoveRolesOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove {removedRoleLabels()}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Events and styles for {removedRoleLabels() || "that role"} stay
+                saved, but clients won&apos;t see them until you add the role
+                back or move them to a role you still offer.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep roles</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void saveChargeBy()}>
+                Remove
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </SettingsPanel>
     );
   }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { userRoleSchema } from "./roleSchema";
+import { userRoleSchema, userRolesSchema } from "./roleSchema";
 import { travelSettingSchema } from "./settingSchema";
 
 export const onboardingProgressSchema = z.object({
@@ -80,7 +80,10 @@ const travelStepSchema = travelSettingSchema
 
 export const onboardingRoleTravelSchema = z.object({
   step: z.literal("role_travel"),
+  /** First selected role. Kept so older clients still validate. */
   role: userRoleSchema,
+  /** One or two roles. Missing = `[role]`. */
+  roles: userRolesSchema.optional(),
   charge_by: z.enum(["package", "style"]),
   travel: travelStepSchema,
 });
@@ -133,6 +136,7 @@ export type OnboardingUser = {
   _id?: string;
   email?: string;
   role?: string;
+  roles?: string[];
   name?: string;
   username?: string;
   mobile?: string;

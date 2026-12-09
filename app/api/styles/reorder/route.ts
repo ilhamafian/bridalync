@@ -5,10 +5,8 @@ import { StyleModel } from "@/models/Style";
 import { reorderSchema } from "@/schemas/catalogSchema";
 import { styleUpdateSchema, type Style } from "@/schemas/styleSchema";
 import { toIdString } from "@/schemas/objectId";
-import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { getSessionUser } from "@/utils/auth/session";
-import { usesLooks } from "@/utils/styleTerms";
+import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
 
 function serializeStyle(style: WithId<Style>) {
   return {
@@ -18,11 +16,8 @@ function serializeStyle(style: WithId<Style>) {
 }
 
 async function getAuthorizedUserId() {
-  const user = await getSessionUser();
-  if (!user || !isOnboardingComplete(user.onboarding) || usesLooks(user.role)) {
-    return null;
-  }
-  return toIdString(user._id) || null;
+  const auth = await requireCatalogUser("styles");
+  return auth?.userId ?? null;
 }
 
 export async function POST(req: NextRequest) {

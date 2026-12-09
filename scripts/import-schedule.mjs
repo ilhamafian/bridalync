@@ -35,6 +35,9 @@
 // --event Name     event title when a line has none (default follows her role)
 // --year YYYY      year for arrow notes that appear before a dated month header
 // --parse-only     print the reading of an arrow file and do not touch the database
+// --allow-overlap  import a note that starts at the same time as another note
+//                  in this file. A clash with a booking already saved is still
+//                  an error.
 // --oauth-env .env file to read Google client id/secret from when the env
 //                  file has none, so the calendar copy can refresh its token.
 //                  The calendar connection is never deleted from here.
@@ -90,6 +93,7 @@ const apply = args.includes("--apply");
 const selfTest = args.includes("--self-test");
 const allowMissingTime = args.includes("--allow-missing-time");
 const allowMissingPlace = args.includes("--allow-missing-place");
+const allowOverlap = args.includes("--allow-overlap");
 
 function option(name) {
   const index = args.indexOf(name);
@@ -131,6 +135,15 @@ function pad(value) {
 
 function minutesToHhmm(total) {
   return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+function clockFromNote(hour, minute, meridiem) {
+  if (!Number.isInteger(hour) || hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+  let hours;
+  if (meridiem === "pm") hours = (hour % 12) + 12;
+  else if (meridiem === "am") hours = hour % 12;
+  else hours = hour === 12 ? 12 : hour;
+  return { hhmm: minutesToHhmm(hours * 60 + minute), assumed: meridiem == null };
 }
 
 function hhmmToMinutes(hhmm) {
@@ -470,6 +483,10 @@ function canonicalEvent(token) {
 function splitNameAndEvent(text) {
   const trimmed = text.replace(/\s+/g, " ").trim();
   if (!trimmed) return null;
+  const explicit = trimmed.match(/^(.*?)\s+::\s+(.+)$/);
+  if (explicit?.[1].trim() && explicit[2].trim()) {
+    return { name: titleCaseName(explicit[1]), eventName: explicit[2].trim() };
+  }
   const eventWord = "touch\\s*-?\\s*up|t\\s*/\\s*u|nikah\\s*[/&]\\s*sanding|n\\s*/\\s*s|ns|sanding|nikah|tandang|tunang|tng|dinner|shoot|n";
   const prefix = trimmed.match(new RegExp(`^(${eventWord})\\s+(.+)$`, "i"));
   if (prefix) return { name: titleCaseName(prefix[2]), eventName: canonicalEvent(prefix[1]) };
@@ -646,29 +663,57 @@ export function parseArrowNotes(text, { openingYear }) {
 
     let body = dateMatch[4].trim();
     let start = null;
-    const timeMatch = body.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b\s*/i);
-    if (timeMatch) {
-      const hour = Number(timeMatch[1]);
-      const minute = Number(timeMatch[2] ?? "0");
-      const meridiem = timeMatch[3]?.toLowerCase() ?? null;
-      if (hour < 1 || hour > 12 || minute > 59) {
+    let end = null;
+    const timeMatch = body.match(
+      /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\b\s*/i
+    );
+    if (timeMatch && /^\d/.test(body)) {
+      const startClock = clockFromNote(
+        Number(timeMatch[1]),
+        Number(timeMatch[2] ?? "0"),
+        timeMatch[3]?.toLowerCase() ?? null
+      );
+      if (!startClock) {
         errors.push(`Line ${lineNo}: could not read the time in "${line}"`);
         pending = null;
         continue;
       }
-      let hours;
-      if (meridiem === "pm") hours = (hour % 12) + 12;
-      else if (meridiem === "am") hours = hour % 12;
-      else {
-        hours = hour === 12 ? 12 : hour;
-        warnings.push(`No am/pm on ${timeMatch[0].trim()}; read as ${minutesToHhmm(hours * 60 + minute)}.`);
+      if (startClock.assumed) {
+        warnings.push(`No am/pm on ${timeMatch[1]}:${timeMatch[2] ?? "00"}; read as ${startClock.hhmm}.`);
       }
-      start = minutesToHhmm(hours * 60 + minute);
+      start = startClock.hhmm;
+      if (timeMatch[4]) {
+        const endClock = clockFromNote(
+          Number(timeMatch[4]),
+          Number(timeMatch[5] ?? "0"),
+          timeMatch[6]?.toLowerCase() ?? null
+        );
+        if (!endClock || hhmmToMinutes(endClock.hhmm) <= hhmmToMinutes(startClock.hhmm)) {
+          errors.push(`Line ${lineNo}: could not read the end time in "${line}"`);
+          pending = null;
+          continue;
+        }
+        end = endClock.hhmm;
+      }
       body = body.slice(timeMatch[0].length).trim();
     } else if (/^tbc\b/i.test(body)) {
       warnings.push("Time is still TBC.");
     } else {
       warnings.push("No time in the note.");
+    }
+
+    let pax = 1;
+    const paxMatch = body.match(/\(\s*(\d+)\s*pax\s*\)|\b(\d+)\s*pax\b/i);
+    if (paxMatch) {
+      pax = Number(paxMatch[1] ?? paxMatch[2]);
+      body = `${body.slice(0, paxMatch.index)} ${body.slice(paxMatch.index + paxMatch[0].length)}`
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+    if (!Number.isInteger(pax) || pax < 1 || pax > 10) {
+      errors.push(`Line ${lineNo}: pax must be from 1 to 10`);
+      pending = null;
+      continue;
     }
 
     const nameMark = "\u0001";
@@ -709,13 +754,13 @@ export function parseArrowNotes(text, { openingYear }) {
       placeQuery: located.placeQuery,
       placeOptional: located.placeOptional,
       walkIn: located.walkIn,
-      pax: 1,
+      pax,
       year: rowYear,
       month,
       day,
       dateKey: dateKeyOf(rowYear, month, day),
       start,
-      end: null,
+      end,
       mobile: foundPhone.phone?.mobile ?? null,
       countryCode: foundPhone.phone?.countryCode ?? null,
       priceNote: foundPrice.price,
@@ -797,13 +842,23 @@ export function assignTimes(rows, durationMinutes, fallbackStart) {
     for (let index = 0; index < ordered.length; index += 1) {
       const row = ordered[index];
       const start = hhmmToMinutes(row.start);
-      let end = start + durationMinutes;
-      const next = ordered[index + 1];
-      if (next && hhmmToMinutes(next.start) <= start) {
-        errors.push(`${row.dateKey} ${row.start} ${row.name} starts at the same time as ${next.name}`);
-        row.drop = true;
-        continue;
+      let next = null;
+      for (let look = index + 1; look < ordered.length; look += 1) {
+        const candidate = ordered[look];
+        if (hhmmToMinutes(candidate.start) <= start) {
+          if (allowOverlap) {
+            row.warnings.push(`Starts at the same time as ${candidate.name}.`);
+            continue;
+          }
+          errors.push(`${row.dateKey} ${row.start} ${row.name} starts at the same time as ${candidate.name}`);
+          row.drop = true;
+          break;
+        }
+        next = candidate;
+        break;
       }
+      if (row.drop) continue;
+      let end = row.end ? hhmmToMinutes(row.end) : start + durationMinutes;
       if (next && end > hhmmToMinutes(next.start)) {
         end = hhmmToMinutes(next.start);
         row.warnings.push(`End time shortened to ${minutesToHhmm(end)} so it doesn't overlap the next booking.`);
@@ -910,6 +965,30 @@ function assertArrowSamples() {
     throw new Error("TBC place, phone, or RM500 was misread");
   }
   if (rows.some((row) => row.name === "Cuti" || !row.name)) throw new Error("A note that is not a booking was imported");
+
+  const ranged = parseArrowNotes(
+    "12/12/2026 - 4:00AM-5:00AM ▶️ Aina :: Family bride ➡️ Ghazi House RM550 (2 pax)",
+    { openingYear: 2026 }
+  );
+  if (ranged.errors.length) throw new Error(ranged.errors.join("; "));
+  const familyBride = ranged.rows[0];
+  if (
+    !familyBride ||
+    familyBride.name !== "Aina" ||
+    familyBride.eventName !== "Family bride" ||
+    familyBride.start !== "04:00" ||
+    familyBride.end !== "05:00" ||
+    familyBride.pax !== 2 ||
+    familyBride.priceNote !== 550 ||
+    familyBride.place !== "Ghazi House" ||
+    familyBride.dateKey !== "2026-12-12"
+  ) {
+    throw new Error("A timed event title, end time, pax, or price was misread");
+  }
+  const kept = [{ dateKey: "2026-12-12", name: "Aina", start: "04:00", end: "05:00", warnings: [] }];
+  if (assignTimes(kept, 120, "06:00").length || kept[0].end !== "05:00") {
+    throw new Error("A preset end time was replaced");
+  }
 
   const timed = [
     { dateKey: "2026-12-12", name: "A", start: "09:30", warnings: [] },
@@ -1044,6 +1123,7 @@ function eventBody(booking, bookingId, appUrl) {
     `Package: ${booking.packageNames}`,
     booking.pax > 1 ? `${booking.pax} pax` : null,
     "Total: RM0",
+    booking.remarks?.match(/The note says RM\d+\./)?.[0] ?? null,
     dashboardUrl ? `\n${dashboardUrl}` : null,
   ]
     .filter(Boolean)
@@ -1118,18 +1198,23 @@ async function searchPlace(query, bias) {
       },
     };
   }
-  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": mapsKey(),
-      "X-Goog-FieldMask":
-        "places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.types",
-    },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`Places search failed (${response.status}): ${(await response.text()).slice(0, 180)}`);
+  let response = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": mapsKey(),
+        "X-Goog-FieldMask":
+          "places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.types",
+      },
+      body: JSON.stringify(body),
+    });
+    if (response.status !== 429 && response.status < 500) break;
+    await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+  }
+  if (!response?.ok) {
+    throw new Error(`Places search failed (${response?.status ?? 0}): ${((await response?.text()) ?? "").slice(0, 180)}`);
   }
   const data = await response.json();
   const places = (data.places ?? [])
@@ -1416,11 +1501,14 @@ async function main() {
       const clash = [...taken, ...ready.map((item) => item.slot)].find(
         (slot) => slot.dateKey === row.dateKey && rangesOverlap(hhmmToMinutes(row.start), hhmmToMinutes(row.end), slot.start, slot.end)
       );
-      if (clash) {
+      if (clash && !(allowOverlap && clash.id === "new")) {
         errors.push(
           `${row.dateKey} ${row.start}–${row.end} ${row.name} overlaps ${clash.name} at ${clash.startLabel} (${clash.id})`
         );
         continue;
+      }
+      if (clash) {
+        row.warnings.push(`Overlaps ${clash.name} at ${clash.startLabel}, imported anyway.`);
       }
 
       let location = null;

@@ -6,15 +6,28 @@ import {
 } from "./onboardingSchema";
 import { BIO_MAX_LENGTH } from "./bio";
 import { objectIdSchema } from "./objectId";
-import { userRoleSchema } from "./roleSchema";
+import {
+  getUserRoles,
+  userRoleSchema,
+  userRolesSchema,
+} from "./roleSchema";
 import { themeColorSchema, themePreferenceSchema } from "./themeSchema";
 
 export {
   USER_ROLES,
   USER_ROLE_LABELS,
+  chargeByDefaultsDisagree,
+  formatRoleList,
   getDefaultChargeBy,
+  getUserRoles,
+  isCatalogRoleOffered,
+  matchesServiceRole,
+  resolveCatalogRole,
+  sharedDefaultChargeBy,
   userRoleSchema,
+  userRolesSchema,
   type UserRole,
+  type UserRoles,
 } from "./roleSchema";
 
 export {
@@ -103,7 +116,10 @@ export const userSchema = z.object({
   // filled in later during onboarding
   username: z.string().min(1).optional(),
   name: z.string().min(1).optional(),
+  /** First role. Kept in sync with `roles[0]` so older readers still work. */
   role: userRoleSchema.optional(),
+  /** One or two roles. Missing on older accounts = `[role]`. */
+  roles: userRolesSchema.optional(),
   mobile: z.string().min(1).optional(),
   country_code: z.string().min(1).optional(),
   language: z.string().min(1).optional(),
@@ -158,6 +174,8 @@ export const publicProfileSchema = z.object({
   name: z.string().optional(),
   username: z.string().optional(),
   role: userRoleSchema.optional(),
+  /** One or two roles, in the order they were chosen. Missing = `[role]`. */
+  roles: userRolesSchema.optional(),
   profile_photo_url: z.string().optional(),
   bio: z.string().optional(),
   mobile: z.string().optional(),
@@ -232,10 +250,12 @@ export function toPublicProfile(user: User): PublicProfile {
     social_links.show_whatsapp = false;
   }
 
+  const roles = getUserRoles(user);
   return publicProfileSchema.parse({
     name: user.name,
     username: user.username,
-    role: user.role,
+    role: roles[0] ?? user.role,
+    ...(roles.length > 0 ? { roles } : {}),
     profile_photo_url: user.profile_photo_url,
     bio: user.bio,
     mobile: user.mobile,

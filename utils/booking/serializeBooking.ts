@@ -13,6 +13,7 @@ export type SerializedBooking = {
   clientDetails?: Booking["clientDetails"];
   packageIds: string[];
   packageNames: string;
+  serviceRole?: Booking["serviceRole"];
   customEvent?: NonNullable<Booking["customEvent"]>;
   customAddOns?: NonNullable<Booking["customAddOns"]>;
   dayMode?: Booking["dayMode"];
@@ -78,7 +79,9 @@ export function serializeBooking(
     ...(booking.pax != null ? { pax: booking.pax } : {}),
     ...(booking.party?.length ? { party: booking.party } : {}),
     ...(booking.clientDetails ? { clientDetails: booking.clientDetails } : {}),
-    packageIds: booking.packageIds,    packageNames: booking.packageNames,
+    packageIds: booking.packageIds,
+    packageNames: booking.packageNames,
+    ...(booking.serviceRole ? { serviceRole: booking.serviceRole } : {}),
     ...(booking.customEvent ? { customEvent: booking.customEvent } : {}),
     ...(booking.customAddOns?.length
       ? { customAddOns: booking.customAddOns }
