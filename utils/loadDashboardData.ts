@@ -10,6 +10,7 @@ import { blockedDateModel } from "@/models/BlockedDate";
 import { blockedSlotModel, serializeBlockedSlot } from "@/models/BlockedSlot";
 import { bookingModel } from "@/models/Booking";
 import { hotDateModel } from "@/models/HotDate";
+import { StyleImageModel } from "@/models/StyleImage";
 import { PackageModel } from "@/models/Package";
 import { reviewModel } from "@/models/Review";
 import { SettingModel } from "@/models/Setting";
@@ -162,6 +163,7 @@ export async function loadDashboardData(
     bookings,
     packages,
     styles,
+    styleImages,
     addOns,
     settings,
     reviewDocs,
@@ -176,6 +178,7 @@ export async function loadDashboardData(
       ),
       new PackageModel().find({ user_id: userId }, { sort: { order: 1 } }),
       loadStyleCatalog(userId, getUserRoles(user)),
+      new StyleImageModel().getByUserId(userId),
       new AddOnModel().find({ user_id: userId }, { sort: { order: 1 } }),
       new SettingModel().findSettingsByUserId(userId),
       reviewModel.findByFreelancerUserId(userId, 100),
@@ -324,6 +327,10 @@ export async function loadDashboardData(
     packages: {
       initialPackages: packages.map(serializePackage),
       initialStyles: styles.map(serializeStyle),
+      initialStyleImages: styleImages.map((img) => ({
+        _id: toIdString(img._id),
+        url: img.url,
+      })),
       initialAddOns: addOns.map(serializeAddOn),
       chargeBy,
       showAddOnPrices: settings.show_add_on_prices ?? true,

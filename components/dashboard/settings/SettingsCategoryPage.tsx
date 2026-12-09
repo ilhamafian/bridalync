@@ -92,6 +92,7 @@ export function SettingsCategoryPage({
           <PackagesManager
             initialPackages={packages.initialPackages}
             initialStyles={packages.initialStyles}
+            initialStyleImages={packages.initialStyleImages}
             initialAddOns={packages.initialAddOns}
             initialShowAddOnPrices={packages.showAddOnPrices}
             chargeBy={chargeBy}

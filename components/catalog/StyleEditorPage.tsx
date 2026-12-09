@@ -15,10 +15,11 @@ import { SortableList } from "@/components/SortableList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { VariantImageUpload } from "@/components/VariantImageUpload";
+import { StyleImagePicker } from "@/components/catalog/StyleImagePicker";
 import { cn } from "@/lib/utils";
 import type { DepositType } from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
+import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import { usesLooks } from "@/utils/styleTerms";
 import { EVENTS_SETTINGS_HREF } from "@/utils/dashboardShell";
 import type { StyleTerms } from "@/utils/styleTerms";
@@ -77,6 +78,8 @@ export function StyleEditorPage({
   chargeBy,
   styleTerms,
   roles = [],
+  styleImages = [],
+  usedImageUrls,
   onSaved,
 }: {
   style: StyleItem | null;
@@ -88,6 +91,8 @@ export function StyleEditorPage({
   chargeBy: "package" | "style";
   styleTerms: StyleTerms;
   roles?: readonly UserRole[];
+  styleImages?: StyleImageItem[];
+  usedImageUrls?: Set<string>;
   onSaved: (saved: StyleItem) => void;
 }) {
   const seed = style ?? draft;
@@ -186,7 +191,11 @@ export function StyleEditorPage({
       );
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(`Could not save ${styleTerms.one}.`);
+        setError(
+          typeof data.error === "string"
+            ? data.error
+            : `Could not save ${styleTerms.one}.`
+        );
         return;
       }
       onSaved(toStyleItem(data[styleTerms.kind]));
@@ -337,9 +346,18 @@ export function StyleEditorPage({
                 </div>
               )}
 
-              <VariantImageUpload
+              <StyleImagePicker
                 value={variant.image_urls}
                 max={styleTerms.maxImages}
+                library={styleImages}
+                usedByOthers={
+                  new Set([
+                    ...(usedImageUrls ?? []),
+                    ...variants
+                      .filter((other) => other.id !== variant.id)
+                      .flatMap((other) => other.image_urls),
+                  ])
+                }
                 onChange={(urls) => updateVariant(variant.id, { image_urls: urls })}
                 disabled={saving}
               />

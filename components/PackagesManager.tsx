@@ -20,6 +20,7 @@ import {
 import { EventEditorPage } from "@/components/catalog/EventEditorPage";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { StyleEditorPage } from "@/components/catalog/StyleEditorPage";
+import { StyleImageLibrary } from "@/components/catalog/StyleImageLibrary";
 import { EmptyCard } from "@/components/dashboard/DashboardHome";
 import { IconBadge, RowText, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import { SortableList } from "@/components/SortableList";
@@ -54,6 +55,7 @@ import type {
 } from "@/schemas/packageSchema";
 import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import type { RegionId, RegionPrices } from "@/schemas/settingSchema";
+import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import { formatDeposit, formatRm } from "@/utils/booking/pricing";
 import { getRegionPriceRange, omitRegions } from "@/utils/booking/regions";
@@ -323,6 +325,7 @@ function CatalogItemCard({
 export function PackagesManager({
   initialPackages,
   initialStyles,
+  initialStyleImages = [],
   initialAddOns,
   initialShowAddOnPrices,
   chargeBy,
@@ -335,6 +338,7 @@ export function PackagesManager({
 }: {
   initialPackages: PackageItem[];
   initialStyles: StyleItem[];
+  initialStyleImages?: StyleImageItem[];
   initialAddOns: AddOnItem[];
   initialShowAddOnPrices: boolean;
   chargeBy: "package" | "style";
@@ -356,6 +360,7 @@ export function PackagesManager({
   const [tab, setTabState] = useState<Tab>(() => parseTab(searchParams.get("tab")));
   const [packages, setPackages] = useState(initialPackages);
   const [styles, setStyles] = useState(initialStyles);
+  const [styleImages, setStyleImages] = useState(initialStyleImages);
   const [addOns, setAddOns] = useState(initialAddOns);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -747,8 +752,18 @@ export function PackagesManager({
             source.name,
             styles.map((item) => item.name)
           ),
+          // Each photo can only be used once, so a duplicated style starts without copied photos.
+          variants: source.variants.map((variant) => ({
+            ...variant,
+            image_urls: [],
+          })),
         }
       : null;
+    const usedImageUrls = new Set(
+      styles
+        .filter((item) => item._id !== style?._id)
+        .flatMap((item) => item.variants.flatMap((v) => v.image_urls))
+    );
     return (
       <StyleEditorPage
         key={editor.id ?? (duplicateId ? `copy-${duplicateId}` : "new")}
@@ -765,6 +780,8 @@ export function PackagesManager({
               : styleTerms
         }
         roles={roles}
+        styleImages={styleImages}
+        usedImageUrls={usedImageUrls}
         onSaved={handleStyleSaved}
       />
     );
@@ -876,91 +893,115 @@ export function PackagesManager({
           )}
         </TabsContent>
 
-        <TabsContent value="styles" className="@container/catalog mt-0">
-          {styleItems.length === 0 ? (
-            <EmptyCard>
-              No {mixedCatalog ? "styles" : styleTerms.many} yet. Tap + to add
-              your first {mixedCatalog ? "style" : styleTerms.one} category.
-            </EmptyCard>
+        <TabsContent value="styles" className="@container/catalog mt-0 flex flex-col gap-5">
+          <StyleImageLibrary
+            images={styleImages}
+            usedUrls={
+              new Set(
+                styles.flatMap((item) =>
+                  item.variants.flatMap((variant) => variant.image_urls)
+                )
+              )
+            }
+            hasStyles={styleItems.length > 0}
+            termOne={mixedCatalog ? "style" : styleTerms.one}
+            onUploaded={(added) =>
+              setStyleImages((current) => [...added, ...current])
+            }
+            onDeleted={(id) =>
+              setStyleImages((current) => current.filter((img) => img._id !== id))
+            }
+          />
+
+          {styleItems.length === 0 && styleImages.length === 0 ? null : styleItems.length === 0 ? (
+            <SettingsSection title={mixedCatalog ? "Styles" : styleTerms.Many}>
+              <EmptyCard>
+                No {mixedCatalog ? "styles" : styleTerms.many} yet. Tap + to add
+                your first {mixedCatalog ? "style" : styleTerms.one} category
+                using your uploaded photos.
+              </EmptyCard>
+            </SettingsSection>
           ) : (
-            <SortableList
-              items={styleItems}
-              getItemId={(style) => style._id}
-              onReorder={handleReorderStyles}
-              disabled={reordering}
-              handleClassName="mt-4"
-              grid
-              className="@2xl/catalog:columns-2"
-              renderItem={(style) => (
-                <CatalogItemCard
-                  icon={IconSparkles}
-                  title={style.name}
-                  description={[
-                    roleCaption(style.role),
-                    `${style.variants.length} variant${
-                      style.variants.length === 1 ? "" : "s"
-                    }`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  onEdit={() => openEditor("style", style._id)}
-                  onDuplicate={() => openEditor("style", null, style._id)}
-                  onDelete={() =>
-                    setDeleteTarget({
-                      type: "style",
-                      id: style._id,
-                      name: style.name,
-                    })
-                  }
-                >
-                  {style.variants.length > 0 ? (
-                    <ul className="divide-y divide-white/50 border-t border-white/50 dark:divide-white/10 dark:border-white/10">
-                      {style.variants.map((variant) => (
-                        <li
-                          key={`${style._id}-${variant.order}`}
-                          className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            {variant.image_urls[0] ? (
-                              <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-white/50 dark:bg-white/10">
-                                <Image
-                                  src={variant.image_urls[0]}
-                                  alt={variant.name}
-                                  fill
-                                  className="object-cover"
-                                  sizes="32px"
-                                />
-                              </span>
-                            ) : null}
-                            <span className="truncate">{variant.name}</span>
-                          </span>
-                          {chargeBy === "style" ? (
-                            <span className="flex shrink-0 flex-col items-end">
-                              <span className="font-medium tabular-nums">
-                                {formatRm(variant.price)}
-                              </span>
-                              {variant.deposit > 0 ? (
-                                <span className="text-xs text-muted-foreground">
-                                  {formatDeposit(
-                                    variant.deposit,
-                                    variant.deposit_type
-                                  )}{" "}
-                                  deposit
+            <SettingsSection title={mixedCatalog ? "Styles" : styleTerms.Many}>
+              <SortableList
+                items={styleItems}
+                getItemId={(style) => style._id}
+                onReorder={handleReorderStyles}
+                disabled={reordering}
+                handleClassName="mt-4"
+                grid
+                className="@2xl/catalog:columns-2"
+                renderItem={(style) => (
+                  <CatalogItemCard
+                    icon={IconSparkles}
+                    title={style.name}
+                    description={[
+                      roleCaption(style.role),
+                      `${style.variants.length} variant${
+                        style.variants.length === 1 ? "" : "s"
+                      }`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    onEdit={() => openEditor("style", style._id)}
+                    onDuplicate={() => openEditor("style", null, style._id)}
+                    onDelete={() =>
+                      setDeleteTarget({
+                        type: "style",
+                        id: style._id,
+                        name: style.name,
+                      })
+                    }
+                  >
+                    {style.variants.length > 0 ? (
+                      <ul className="divide-y divide-white/50 border-t border-white/50 dark:divide-white/10 dark:border-white/10">
+                        {style.variants.map((variant) => (
+                          <li
+                            key={`${style._id}-${variant.order}`}
+                            className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              {variant.image_urls[0] ? (
+                                <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-white/50 dark:bg-white/10">
+                                  <Image
+                                    src={variant.image_urls[0]}
+                                    alt={variant.name}
+                                    fill
+                                    className="object-cover"
+                                    sizes="32px"
+                                  />
                                 </span>
                               ) : null}
+                              <span className="truncate">{variant.name}</span>
                             </span>
-                          ) : getStyleExtraRm(variant) > 0 ? (
-                            <span className="shrink-0 font-medium tabular-nums">
-                              +{formatRm(getStyleExtraRm(variant))}
-                            </span>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </CatalogItemCard>
-              )}
-            />
+                            {chargeBy === "style" ? (
+                              <span className="flex shrink-0 flex-col items-end">
+                                <span className="font-medium tabular-nums">
+                                  {formatRm(variant.price)}
+                                </span>
+                                {variant.deposit > 0 ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {formatDeposit(
+                                      variant.deposit,
+                                      variant.deposit_type
+                                    )}{" "}
+                                    deposit
+                                  </span>
+                                ) : null}
+                              </span>
+                            ) : getStyleExtraRm(variant) > 0 ? (
+                              <span className="shrink-0 font-medium tabular-nums">
+                                +{formatRm(getStyleExtraRm(variant))}
+                              </span>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </CatalogItemCard>
+                )}
+              />
+            </SettingsSection>
           )}
         </TabsContent>
 

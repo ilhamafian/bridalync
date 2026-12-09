@@ -11,6 +11,7 @@ import { toIdString } from "@/schemas/objectId";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { requireCatalogUser } from "@/utils/booking/catalogAccess.server";
 import { styleRoleForSave } from "@/utils/booking/catalogRoles";
+import { findDuplicateStyleImageError } from "@/utils/booking/styleImageUsage.server";
 
 function serializeStyle(style: WithId<Style>) {
   return {
@@ -59,6 +60,14 @@ export async function POST(req: NextRequest) {
     const assigned = styleRoleForSave(auth.roles, parsed.data.role);
     if (!assigned.ok) {
       return createResponse({ error: assigned.error }, 400);
+    }
+
+    const imageError = await findDuplicateStyleImageError(
+      auth.userId,
+      parsed.data.variants.map((v) => v.image_url ?? "")
+    );
+    if (imageError) {
+      return createResponse({ error: imageError }, 400);
     }
 
     const created = await new StyleModel().create(

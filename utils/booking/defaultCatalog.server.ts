@@ -7,7 +7,7 @@ import { toIdString } from "@/schemas/objectId";
 import { packageSchema, packageUpdateSchema } from "@/schemas/packageSchema";
 import { lookUpdateSchema } from "@/schemas/lookSchema";
 import type { UserRole } from "@/schemas/roleSchema";
-import { styleSchema, styleUpdateSchema } from "@/schemas/styleSchema";
+import { styleUpdateSchema } from "@/schemas/styleSchema";
 
 const MUA_PACKAGES = [
   { name: "Nikah", price: 800, deposit: 250, order: 0 },
@@ -46,50 +46,6 @@ const GROOM_PACKAGES = [
   { name: "Trial Groom", order: 4 },
 ] as const;
 
-const STYLES = [
-  {
-    name: "SHAWL",
-    order: 0,
-    variants: [
-      { name: "Neat & Clean Shawl", order: 0, price: 200, deposit: 50 },
-      { name: "Flowy Shawl (No Draping)", order: 1, price: 200, deposit: 50 },
-      { name: "Flowy Shawl (Chest Covered)", order: 2, price: 230, deposit: 50 },
-      { name: "Baby Turkish", order: 3, price: 230, deposit: 50 },
-    ],
-  },
-  {
-    name: "BAWAL",
-    order: 1,
-    variants: [
-      { name: "Neat Bawal", order: 0, price: 200, deposit: 50 },
-      { name: "Bawal Drape", order: 1, price: 230, deposit: 50 },
-    ],
-  },
-  {
-    name: "Turkish",
-    order: 2,
-    variants: [{ name: "Turkish Net", order: 0, price: 400, deposit: 100 }],
-  },
-] as const;
-
-const HAIR_STYLES = [
-  {
-    name: "Hair Up",
-    order: 0,
-    variants: [{ name: "Hair Up", order: 0, price: 200, deposit: 50 }],
-  },
-  {
-    name: "Hair Down",
-    order: 1,
-    variants: [{ name: "Hair Down", order: 0, price: 200, deposit: 50 }],
-  },
-  {
-    name: "Pageant",
-    order: 2,
-    variants: [{ name: "Pageant", order: 0, price: 200, deposit: 50 }],
-  },
-] as const;
-
 const ADD_ONS = [
   { name: "Gandik & Sanggul Lintang Setting", order: 0, price: 30 },
   { name: "Jahit Accessories Baju", order: 1, price: 30 },
@@ -114,17 +70,13 @@ function nextOrder(orders: number[]) {
   return orders.reduce((max, order) => Math.max(max, order), -1) + 1;
 }
 
-function roleSeedsStyles(role: UserRole) {
-  return role === "hijabstylist" || role === "hairstylist";
-}
-
 function roleSeedsAddOns(role: UserRole) {
   return (
     role === "hijabstylist" || role === "hairstylist" || role === "groomstylist"
   );
 }
 
-/** Default events (and styles, for hijab and hair) for a role that has none yet. */
+/** Default events for a role that has none yet. Styles start empty so users upload their own photos first. */
 export async function seedRoleIfEmpty(userId: string, role: UserRole) {
   const packageModel = new PackageModel();
   const packages = await packageModel.find({ user_id: userId });
@@ -139,26 +91,6 @@ export async function seedRoleIfEmpty(userId: string, role: UserRole) {
           ...pkg,
           role,
           order: packageStart + index,
-        })
-      )
-    )
-  );
-
-  if (!roleSeedsStyles(role)) return;
-
-  const styleModel = new StyleModel();
-  const styles = await styleModel.find({ user_id: userId });
-  if (styles.some((style) => style.role === role)) return;
-  const templates = role === "hairstylist" ? HAIR_STYLES : STYLES;
-  const styleStart = nextOrder(styles.map((style) => style.order));
-  await Promise.all(
-    templates.map((style, index) =>
-      styleModel.create(
-        styleSchema.parse({
-          user_id: userId,
-          ...style,
-          role,
-          order: styleStart + index,
         })
       )
     )

@@ -17,6 +17,7 @@ import type { PublicHotDate } from "@/schemas/hotDateSchema";
 import type { DashboardReview } from "@/schemas/reviewSchema";
 import type { Address } from "@/schemas/addressSchema";
 import type { MorningCallSetting, TimeSlot } from "@/schemas/settingSchema";
+import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import type { NotificationReadState } from "@/utils/activity";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 
@@ -92,6 +93,7 @@ export type DashboardData = {
   packages: {
     initialPackages: PackageItem[];
     initialStyles: StyleItem[];
+    initialStyleImages: StyleImageItem[];
     initialAddOns: AddOnItem[];
     chargeBy: "package" | "style";
     showAddOnPrices: boolean;
