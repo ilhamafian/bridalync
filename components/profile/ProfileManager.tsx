@@ -578,7 +578,7 @@ export function ProfileManager({
           <label className={cn(settingsRowClassName, "cursor-pointer")}>
             <IconBadge icon={IconBrandWhatsapp} />
             <RowText
-              title="WhatsApp chat"
+              title="WhatsApp Bubble"
               description={
                 whatsAppButton
                   ? "Shown while clients book, and on their booking page before they pay. Saves on its own."
