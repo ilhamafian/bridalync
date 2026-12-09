@@ -479,10 +479,18 @@ const manualBookingInputObjectSchema = z.object({
   /** Discounted total; omitted = full price. Must not exceed the calculated subtotal. */
   totalRm: z.number().min(0).optional(),
   /**
-   * Ignored. New manual bookings are always created unpaid for the client to pay from a link.
-   * Kept so older clients don't fail validation.
+   * Ignored. Kept so older clients don't fail validation.
+   * Awaiting payment is a payment link; Paid is `status: "confirmed"` plus `paidAt`.
    */
   payByLink: z.boolean().optional(),
+  /**
+   * Calendar day (`YYYY-MM-DD`) a deposit or the full amount was received outside Bridalync.
+   * With `status: "confirmed"` on create, the booking is confirmed on this day instead of a payment link.
+   */
+  paidAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** Blank clears it. */
   remarks: z.string().trim().max(BOOKING_REMARKS_MAX_LENGTH).optional(),
 });

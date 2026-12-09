@@ -477,6 +477,7 @@ function PriceBreakdown({ booking }: { booking: SerializedBooking }) {
   const breakdown = invoice.breakdown;
   const isDeposit =
     booking.paymentOption === "deposit" && invoice.balanceRm > 0;
+  const paidOn = formatImportedPaymentDate(booking.depositPaidAt);
 
   return (
     <div className="mt-2 flex flex-col gap-3">
@@ -563,11 +564,17 @@ function PriceBreakdown({ booking }: { booking: SerializedBooking }) {
         <PriceRow label="Total" amountRm={invoice.totalRm} emphasis />
         {isDeposit ? (
           <>
-            <PriceRow label="Deposit" amountRm={invoice.depositRm} />
+            <PriceRow
+              label="Deposit"
+              detail={paidOn ? `Paid ${paidOn}` : undefined}
+              amountRm={invoice.depositRm}
+            />
             <PriceRow label="Balance remaining" amountRm={invoice.balanceRm} />
           </>
         ) : (
-          <p className="text-muted-foreground">Full payment</p>
+          <p className="text-muted-foreground">
+            {paidOn ? `Paid in full on ${paidOn}` : "Full payment"}
+          </p>
         )}
         {booking.paymentChannel === "manual_transfer" ? (
           <p className="text-muted-foreground">Manual transfer</p>

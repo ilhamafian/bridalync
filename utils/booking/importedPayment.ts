@@ -308,6 +308,18 @@ function readAmount(
   return { amount };
 }
 
+/**
+ * Noon in Malaysia for a `YYYY-MM-DD` the stylist picked.
+ * Rejects a missing, invalid, or future day.
+ */
+export function parseOutsidePaymentDate(
+  value: string | undefined,
+  now = new Date(),
+  label = "payment date"
+) {
+  return readPaymentDate(value, toDateKey(now), label);
+}
+
 /** Noon in Malaysia so the calendar day stays the day the stylist picked. */
 function readPaymentDate(
   value: string | undefined,

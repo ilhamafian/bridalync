@@ -96,6 +96,7 @@ import {
   hasRecordedImportedPayment,
   importedPaymentFromBooking,
   importedPaymentFromForm,
+  parseOutsidePaymentDate,
   type ImportedPaymentForm,
 } from "@/utils/booking/importedPayment";
 import { getMorningCallCharge } from "@/utils/booking/morningCall";
@@ -280,6 +281,11 @@ type BookingFormState = {
   sessions: SessionFormRow[];
   status: DashboardStatus;
   paymentOption: "deposit" | "full";
+  /**
+   * New bookings only. Set when Status is Paid: the day the deposit or full
+   * amount was received outside Bridalync (`YYYY-MM-DD`).
+   */
+  outsidePaidAt: string;
   remarks: string;
   /** Edited (discounted) total as typed; null = use the full price. */
   totalRm: string | null;
@@ -441,6 +447,7 @@ function emptyForm(): BookingFormState {
     sessions: [],
     status: "pending",
     paymentOption: "deposit",
+    outsidePaidAt: "",
     remarks: "",
     totalRm: null,
     importedPayment: emptyImportedPaymentForm(),
@@ -507,6 +514,7 @@ function bookingToForm(
     }),
     status: booking.status,
     paymentOption: booking.paymentOption,
+    outsidePaidAt: "",
     remarks: booking.remarks ?? "",
     totalRm: booking.invoice.breakdown?.discountRm
       ? String(booking.invoice.totalRm)
@@ -1457,6 +1465,17 @@ export function BookingForm({
       return { error: importedPayment.error };
     }
 
+    const recordingOutsidePayment =
+      creating && !isImported && form.status === "confirmed";
+    if (recordingOutsidePayment) {
+      const paid = parseOutsidePaymentDate(
+        form.outsidePaidAt,
+        new Date(),
+        form.paymentOption === "deposit" ? "deposit date" : "payment date"
+      );
+      if ("error" in paid) return { error: paid.error };
+    }
+
     return {
       payload: {
         contact: {
@@ -1487,7 +1506,11 @@ export function BookingForm({
           ...(session.walk_in ? { walk_in: true } : {}),
           style: resolveSessionStyle(session),
         })),
-        status: creating ? "pending" : form.status,
+        status: creating
+          ? form.status === "confirmed"
+            ? "confirmed"
+            : "pending"
+          : form.status,
         remarks: form.remarks.trim(),
         ...(isImported
           ? "payment" in importedPayment && importedPayment.payment
@@ -1500,6 +1523,9 @@ export function BookingForm({
               customAddOns,
               addOns: selectedAddOns,
               paymentOption: form.paymentOption,
+              ...(creating && form.status === "confirmed"
+                ? { paidAt: form.outsidePaidAt.trim() }
+                : {}),
               ...(discountRm > 0 && editedTotalRm !== null
                 ? { totalRm: roundSen(editedTotalRm) }
                 : {}),
@@ -2226,8 +2252,13 @@ export function BookingForm({
         <div className="grid grid-cols-2 gap-3">
           <Field label="Status">
             <Select
-              value={creating ? "pending" : form.status}
-              disabled={creating}
+              value={
+                creating
+                  ? form.status === "confirmed"
+                    ? "confirmed"
+                    : "pending"
+                  : form.status
+              }
               onValueChange={(value) =>
                 setForm((current) => ({
                   ...current,
@@ -2240,7 +2271,10 @@ export function BookingForm({
               </SelectTrigger>
               <SelectContent>
                 {creating ? (
-                  <SelectItem value="pending">Awaiting payment</SelectItem>
+                  <>
+                    <SelectItem value="pending">Awaiting payment</SelectItem>
+                    <SelectItem value="confirmed">Paid</SelectItem>
+                  </>
                 ) : (
                   getStatusOptions(booking?.status).map((status) => (
                     <SelectItem key={status.value} value={status.value}>
@@ -2272,12 +2306,38 @@ export function BookingForm({
               </Select>
             </Field>
           )}
+          {creating && !isImported && form.status === "confirmed" ? (
+            <div className="col-span-2">
+              <Field
+                label={
+                  form.paymentOption === "deposit"
+                    ? "Deposit date"
+                    : "Payment date"
+                }
+              >
+                <Input
+                  className={inputClassName}
+                  type="date"
+                  max={toDateKey(new Date())}
+                  value={form.outsidePaidAt}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      outsidePaidAt: event.target.value,
+                    }))
+                  }
+                />
+              </Field>
+            </div>
+          ) : null}
         </div>
         {creating && !isImported ? (
           <p className="-mt-1 text-xs text-muted-foreground">
-            The slot is held until the client pays. After creating the booking,
-            copy its payment link and send it to them. They pay the deposit or
-            the full amount, whichever you choose here.
+            {form.status === "confirmed"
+              ? form.paymentOption === "deposit"
+                ? "The client already paid this deposit outside Bridalync. The booking is confirmed and the balance stays due."
+                : "The client already paid in full outside Bridalync. The booking is confirmed."
+              : "The slot is held until the client pays. After creating the booking, copy its payment link and send it to them. They pay the deposit or the full amount, whichever you choose here."}
           </p>
         ) : null}
 

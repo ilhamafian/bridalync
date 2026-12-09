@@ -18,6 +18,7 @@ import {
 import { resolveBookingQuotation } from "@/utils/booking/createBooking";
 import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
+import { parseOutsidePaymentDate } from "@/utils/booking/importedPayment";
 import { scheduleBookingCalendarSync } from "@/utils/google/syncBookingCalendar";
 
 export async function POST(req: NextRequest) {
@@ -124,6 +125,21 @@ export async function POST(req: NextRequest) {
         customAddOns: data.customAddOns,
       });
 
+    // Paid + a date: the client already paid outside Bridalync. Otherwise a payment link.
+    // Omitted status defaults to "confirmed" on the schema, so a date is required to record it.
+    let depositPaidAt: Date | undefined;
+    if (data.status === "confirmed" && data.paidAt) {
+      const paid = parseOutsidePaymentDate(
+        data.paidAt,
+        new Date(),
+        paymentOption === "deposit" ? "deposit date" : "payment date"
+      );
+      if ("error" in paid) {
+        return createResponse({ error: paid.error }, 400);
+      }
+      depositPaidAt = paid.date;
+    }
+
     const booking = await createBooking({
       freelancerUsername: username,
       freelancerUserId: userId,
@@ -146,9 +162,10 @@ export async function POST(req: NextRequest) {
       invoice,
       paymentOption,
       ...(data.remarks ? { remarks: data.remarks } : {}),
-      // The client always pays from the booking link. Deposit vs full is the stylist's choice.
-      status: "pending",
-      paymentLinkAt: new Date(),
+      status: depositPaidAt ? "confirmed" : "pending",
+      ...(depositPaidAt
+        ? { depositPaidAt }
+        : { paymentLinkAt: new Date() }),
     });
     scheduleBookingCalendarSync(booking._id.toString());
 
