@@ -144,30 +144,27 @@ export function VariantImageUpload({
               sizes="64px"
             />
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p className="truncate text-xs text-muted-foreground">{value[0]}</p>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled || uploading}
-                onClick={() => inputRef.current?.click()}
-              >
-                <IconUpload />
-                Replace
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={disabled || uploading}
-                onClick={() => onChange([])}
-              >
-                <IconTrash />
-                Remove
-              </Button>
-            </div>
+          <div className="flex min-w-0 flex-1 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled || uploading}
+              onClick={() => inputRef.current?.click()}
+            >
+              <IconUpload />
+              Replace
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled || uploading}
+              onClick={() => onChange([])}
+            >
+              <IconTrash />
+              Remove
+            </Button>
           </div>
         </div>
       ) : (
