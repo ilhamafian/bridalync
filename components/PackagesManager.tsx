@@ -841,7 +841,7 @@ export function PackagesManager({
               disabled={reordering}
               handleClassName="mt-4"
               grid
-              className="@2xl/catalog:grid-cols-2"
+              className="@2xl/catalog:columns-2"
               renderItem={(pkg) => (
                 <CatalogItemCard
                   icon={IconPackage}
@@ -890,7 +890,7 @@ export function PackagesManager({
               disabled={reordering}
               handleClassName="mt-4"
               grid
-              className="@2xl/catalog:grid-cols-2"
+              className="@2xl/catalog:columns-2"
               renderItem={(style) => (
                 <CatalogItemCard
                   icon={IconSparkles}
@@ -976,7 +976,7 @@ export function PackagesManager({
                 disabled={reordering}
                 handleClassName="mt-4"
                 grid
-                className="@2xl/catalog:grid-cols-2"
+                className="@2xl/catalog:columns-2"
                 renderItem={(style) => (
                   <CatalogItemCard
                     icon={IconSparkles}
@@ -1046,7 +1046,7 @@ export function PackagesManager({
               disabled={reordering || sheetOpen}
               handleClassName="mt-4"
               grid
-              className="@2xl/catalog:grid-cols-2"
+              className="@2xl/catalog:columns-2"
               renderItem={(addOn) => (
                 <CatalogItemCard
                   icon={IconGift}

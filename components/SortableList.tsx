@@ -138,9 +138,7 @@ export function SortableList<T>({
       >
         <div
           className={cn(
-            grid
-              ? "grid grid-cols-1 items-start gap-3"
-              : "flex flex-col gap-3",
+            grid ? "columns-1 gap-3" : "flex flex-col gap-3",
             className
           )}
         >
@@ -149,7 +147,7 @@ export function SortableList<T>({
               key={getItemId(item)}
               id={getItemId(item)}
               disabled={disabled}
-              className={itemClassName}
+              className={cn(grid && "mb-3 break-inside-avoid", itemClassName)}
               handleClassName={handleClassName}
             >
               {renderItem(item, index)}

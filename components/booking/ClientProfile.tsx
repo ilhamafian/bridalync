@@ -170,7 +170,7 @@ function buildSocialEntries(user: PublicProfile): SocialEntry[] {
 
 function ReviewCardSkeleton() {
   return (
-    <li aria-hidden className="min-h-0 min-w-0">
+    <li aria-hidden className="mb-3 min-h-0 min-w-0 break-inside-avoid">
       <WizardGlass className="flex flex-col gap-2 p-3">
         <Skeleton className="h-5 w-32 bg-zinc-900/10 dark:bg-white/15" />
         <Skeleton className="h-3 w-20 bg-zinc-900/10 dark:bg-white/15" />
@@ -345,11 +345,15 @@ export function ClientProfile({
             </p>
           ) : (
             <ul
-              className="grid h-fit w-full grid-cols-1 content-start items-start gap-3 @6xl/client:grid-cols-2"
+              className="h-fit w-full columns-1 gap-3 @6xl/client:columns-2"
               aria-busy={loading}
             >
               {reviews.map((review, index) => (
-                <ReviewSettle key={review._id} index={index}>
+                <ReviewSettle
+                  key={review._id}
+                  index={index}
+                  className="mb-3 break-inside-avoid"
+                >
                   <button
                     type="button"
                     className="block h-fit w-full overflow-hidden rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
