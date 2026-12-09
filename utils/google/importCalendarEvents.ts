@@ -159,6 +159,7 @@ export async function importGoogleCalendarEvents(input: {
       invoice: { ...EMPTY_INVOICE, lineItems: [...EMPTY_INVOICE.lineItems] },
       paymentOption: "full",
       status: "confirmed",
+      paymentChannel: "manual_transfer",
       source: "google_calendar",
       googleEventId: event.id,
     } satisfies Omit<Booking, "_id">);

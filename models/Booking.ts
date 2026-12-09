@@ -84,5 +84,9 @@ export async function createBooking(data: CreateBookingInput) {
     ...data,
     source,
     contact,
+    // Imports are paid outside Bridalync. A later balance receipt is a manual transfer.
+    ...(isCalendarImport(source)
+      ? { paymentChannel: "manual_transfer" as const }
+      : {}),
   } as Booking);
 }

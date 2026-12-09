@@ -160,6 +160,7 @@ export async function importAppleCalendarEvents(input: {
       invoice: { ...EMPTY_INVOICE, lineItems: [...EMPTY_INVOICE.lineItems] },
       paymentOption: "full",
       status: "confirmed",
+      paymentChannel: "manual_transfer",
       source: "apple_calendar",
       appleEventId: event.id,
     } satisfies Omit<Booking, "_id">);
