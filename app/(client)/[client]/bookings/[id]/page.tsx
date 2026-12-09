@@ -558,6 +558,9 @@ function BookingResultPageContent() {
     (booking.showWhatsAppButton !== false ||
       manualSubmitted ||
       clientHasSubmittedPayment(booking));
+  const paymentFirst =
+    requestState === "approved" ||
+    (outstandingBalance && !isConfirmingBalance && !balanceReceiptPending);
 
   return (
     <BookingResultLayout preview={isPreview}>
@@ -699,7 +702,14 @@ function BookingResultPageContent() {
         </div>
         )}
 
-        <div className="flex w-full flex-col gap-6">
+        <div
+          className={cn(
+            "flex w-full flex-col gap-6",
+            // Pay first on a phone (approved request, or a balance still due).
+            // Wide screens keep this column on the left beside the payment column.
+            paymentFirst && "order-2 @4xl/client:order-1"
+          )}
+        >
           <div className="w-full space-y-2">
             <p className="text-sm font-medium text-foreground">
               {t.bookingDetails}
@@ -735,7 +745,12 @@ function BookingResultPageContent() {
           />
         </div>
 
-        <div className="flex w-full flex-col gap-6 @4xl/client:sticky @4xl/client:top-0">
+        <div
+          className={cn(
+            "flex w-full flex-col gap-6 @4xl/client:sticky @4xl/client:top-0",
+            paymentFirst && "order-1 @4xl/client:order-2"
+          )}
+        >
           {requestState === "approved" && requestCanPayDeposit && !isPaymentLink ? (
             <div
               className="flex w-full flex-col gap-2"
