@@ -544,6 +544,7 @@ type StyleVariant = {
   deposit: number;
   deposit_type?: DepositType;
   event_extra_price?: number;
+  duration_minutes?: number;
   /** Styles have at most one; makeup artists' looks up to five. */
   image_urls: string[];
 };
@@ -565,6 +566,7 @@ type SelectedStyleForBooking = {
   depositType?: DepositType;
   /** Charging by event: added on top of the event price. */
   extraRm: number;
+  durationMinutes?: number;
   categoryName: string;
 };
 
@@ -707,6 +709,7 @@ function resolveStyleVariant(
     deposit: variant.deposit,
     depositType: variant.deposit_type,
     extraRm: getStyleExtraRm(variant),
+    durationMinutes: variant.duration_minutes,
     categoryName: category.name,
   };
 }
@@ -2343,9 +2346,20 @@ export default function ClientPage() {
     return true;
   }
 
+  function hasStyleDurationOverride(scheduled: SessionForm[] = sessions) {
+    return scheduled.some((session) => {
+      const variantId = styleVariantBySessionKey[session.client_key];
+      if (!variantId) return false;
+      const found = resolveStyleVariant(variantId, offeredStyles);
+      return found?.durationMinutes != null;
+    });
+  }
+
   async function leaveDatetime(scheduled: SessionForm[]) {
-    const open = await confirmChosenStarts(scheduled);
-    if (!open) return;
+    if (slotMode) {
+      const open = await confirmChosenStarts(scheduled);
+      if (!open) return;
+    }
     goToNextStep();
   }
 
@@ -2365,7 +2379,9 @@ export default function ClientPage() {
   async function goToNextStep() {
     if (
       step === "style" &&
-      currentStyleSessionIndex >= sessions.length - 1
+      currentStyleSessionIndex >= sessions.length - 1 &&
+      !slotMode &&
+      hasStyleDurationOverride()
     ) {
       const open = await confirmChosenStarts();
       if (!open) return;
