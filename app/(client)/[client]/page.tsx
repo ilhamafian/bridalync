@@ -152,6 +152,7 @@ import {
   ChevronLeftIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  Loader2Icon,
   MinusIcon,
   PlusIcon,
 } from "lucide-react";
@@ -2111,10 +2112,6 @@ export default function ClientPage() {
     }
     const nextSessions = commitDraftSession();
     if (!nextSessions) return;
-    if (eventSessions.length === 1) {
-      void leaveDatetime(nextSessions);
-      return;
-    }
     timeScrollLockRef.current = null;
     releaseScrollPinRef.current?.();
     scrollDatetimeAfterAddRef.current = true;
@@ -3071,7 +3068,14 @@ export default function ClientPage() {
                                       ? t.readyByPlaceholder
                                       : readyBy || t.readyByPlaceholder}
                                 </span>
-                                <ChevronDownIcon className="size-4 text-muted-foreground" />
+                                {readyByLoading ? (
+                                  <Loader2Icon
+                                    className="size-4 animate-spin text-muted-foreground"
+                                    aria-hidden
+                                  />
+                                ) : (
+                                  <ChevronDownIcon className="size-4 text-muted-foreground" />
+                                )}
                               </button>
                             </PopoverTrigger>
                             <PopoverContent
@@ -3112,8 +3116,19 @@ export default function ClientPage() {
                             </PopoverContent>
                           </Popover>
                           <p className="text-xs text-muted-foreground">{t.readyByHelper}</p>
-                          {readyByOptions.some((option) => !option.available) ? (
-                            <p className="text-xs text-muted-foreground">{t.readyByTakenHint}</p>
+                          {chosenReadyBy ? (
+                            <p className="pt-0.5 text-xs text-muted-foreground">
+                              {format(t.estimatedArrival, {
+                                role: (serviceRole
+                                  ? roleLabel(serviceRole, t)
+                                  : rolesLabel(user, t) ?? t.stylist
+                                ).toLowerCase(),
+                              })}
+                              :{" "}
+                              <span className="font-medium text-foreground">
+                                {chosenReadyBy.startTime}
+                              </span>
+                            </p>
                           ) : null}
                         </div>
                         {selectedDateKey &&
@@ -3208,10 +3223,6 @@ export default function ClientPage() {
                         if (action === "add") {
                           const nextSessions = commitDraftSession();
                           if (!nextSessions) return;
-                          if (eventSessions.length === 1) {
-                            void leaveDatetime(nextSessions);
-                            return;
-                          }
                           timeScrollLockRef.current = null;
                           releaseScrollPinRef.current?.();
                           scrollDatetimeAfterAddRef.current = true;

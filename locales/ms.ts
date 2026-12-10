@@ -73,7 +73,7 @@ export const ms = {
   readyByNeedLocation: "Pilih lokasi dahulu",
   readyByChecking: "Semak masa…",
   readyByUnavailable: "Tidak tersedia",
-  readyByTakenHint: "Masa yang tidak tersedia sudah ditempah, disekat, atau tidak sempat untuk perjalanan.",
+  estimatedArrival: "Anggaran ketibaan {role}",
   readyBy: "Siap pada {time}",
   yourBookings: "Tempahan anda",
   noSessionsYet: "Tiada sesi lagi — pilih tarikh, lokasi, dan masa di bawah.",

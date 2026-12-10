@@ -76,7 +76,7 @@ export const en: Locale = {
   readyByNeedLocation: "Choose a location first",
   readyByChecking: "Checking times…",
   readyByUnavailable: "Unavailable",
-  readyByTakenHint: "Unavailable times are already booked, blocked, or don't leave enough time to travel.",
+  estimatedArrival: "Estimated {role} arrival",
   readyBy: "Ready by {time}",
   yourBookings: "Your bookings",
   noSessionsYet: "No sessions yet — pick a date, location, and time below.",
