@@ -147,7 +147,6 @@ export async function authenticateSocialAccount(input: {
       [idField]: input.subject,
       ...(name ? { name } : {}),
       ...(input.picture ? { profile_photo_url: input.picture } : {}),
-      scheduling: "dynamic",
     })
   );
 

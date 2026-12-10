@@ -71,7 +71,6 @@ export async function createPartialAccount(input: {
     userSchema.parse({
       email,
       password: passwordHash,
-      scheduling: "dynamic",
     })
   );
 
