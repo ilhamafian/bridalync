@@ -1,15 +1,20 @@
 "use client";
-import { GlassCard } from "@/components/dashboard/GlassCard";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconBrandWhatsapp } from "@tabler/icons-react";
+
+import { useBookingsTravel } from "@/hooks/use-bookings-travel";
 
 import { ActivityList } from "@/components/dashboard/ActivityList";
 import {
   BookingCarousel,
   CardCarousel,
 } from "@/components/dashboard/BookingCarousel";
+import {
+  DayTimeline,
+  scheduleItemsToTimelineRows,
+} from "@/components/dashboard/DayTimeline";
+import { GlassCard } from "@/components/dashboard/GlassCard";
 import {
   HomePendingPaymentCard,
   type PendingPaymentItem,
@@ -107,6 +112,15 @@ export function DashboardHome({
   const greeting = useLocalGreeting();
   const showToday = todaysSchedule.length > 0;
   const bookings = showToday ? todaysSchedule : upcoming;
+  const todayBookingIds = useMemo(
+    () => todaysSchedule.map((item) => item.bookingId),
+    [todaysSchedule]
+  );
+  const todayTravel = useBookingsTravel(todayBookingIds, showToday);
+  const todayRows = useMemo(
+    () => scheduleItemsToTimelineRows(todaysSchedule, todayTravel.byId),
+    [todaysSchedule, todayTravel.byId]
+  );
 
   return (
     <div className="flex flex-col gap-4 px-4 md:gap-6 md:px-8">
@@ -173,10 +187,28 @@ export function DashboardHome({
             </h3>
             {bookings.length === 0 ? (
               <EmptyCard>No upcoming bookings.</EmptyCard>
+            ) : showToday ? (
+              <div className="flex flex-col gap-3">
+                <GlassCard className="flex flex-col gap-3 p-4">
+                  {todayTravel.status === "loading" ? (
+                    <p className="text-sm text-muted-foreground">
+                      Checking travel time…
+                    </p>
+                  ) : null}
+                  <DayTimeline rows={todayRows} />
+                </GlassCard>
+                <Link
+                  href="/dashboard/bookings?filter=active&sort=upcoming"
+                  scroll={false}
+                  className="self-end text-sm font-medium text-primary hover:underline"
+                >
+                  See more
+                </Link>
+              </div>
             ) : (
               <BookingCarousel
                 items={bookings}
-                showDate={!showToday}
+                showDate
                 seeMoreHref="/dashboard/bookings?filter=active&sort=upcoming"
               />
             )}

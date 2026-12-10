@@ -68,7 +68,7 @@ const WALK_IN_OPTIONS: {
   },
 ];
 
-type SessionRow = { id: string; name: string };
+type SessionRow = { id: string; name: string; duration: string };
 
 type EventFormState = {
   name: string;
@@ -77,6 +77,7 @@ type EventFormState = {
   deposit: string;
   depositType: DepositType;
   regionPrices: RegionPriceInputs;
+  duration: string;
   sessions: SessionRow[];
   dayMode: PackageDayMode;
   walkInMode: PackageWalkInMode;
@@ -95,7 +96,8 @@ function toForm(pkg: PackageItem | null): EventFormState {
       deposit: "",
       depositType: "fixed",
       regionPrices: {},
-      sessions: [{ id: createRowId(), name: "" }],
+      duration: "120",
+      sessions: [{ id: createRowId(), name: "", duration: "" }],
       dayMode: "same_day",
       walkInMode: "default",
     };
@@ -107,9 +109,11 @@ function toForm(pkg: PackageItem | null): EventFormState {
     deposit: pkg.deposit?.toString() ?? "",
     depositType: pkg.deposit_type ?? "fixed",
     regionPrices: toRegionPriceInputs(pkg.region_prices),
+    duration: pkg.duration_minutes?.toString() ?? "120",
     sessions: getEventSessions(pkg).map((session) => ({
       id: createRowId(),
       name: session.name,
+      duration: session.duration_minutes?.toString() ?? "",
     })),
     dayMode: getEventDayMode(pkg),
     walkInMode: pkg.walk_in_mode ?? "default",
@@ -207,6 +211,25 @@ export function EventEditorPage({
       return;
     }
 
+    const duration = Number(form.duration);
+    if (!Number.isInteger(duration) || duration < 15 || duration > 12 * 60) {
+      setError("Enter a duration between 15 and 720 minutes.");
+      return;
+    }
+    const sessionDurations = form.sessions.map((session) => {
+      const trimmed = session.duration.trim();
+      if (!trimmed) return undefined;
+      const minutes = Number(trimmed);
+      if (!Number.isInteger(minutes) || minutes < 15 || minutes > 12 * 60) {
+        return null;
+      }
+      return minutes;
+    });
+    if (sessionDurations.some((minutes) => minutes === null)) {
+      setError("Each session duration must be between 15 and 720 minutes.");
+      return;
+    }
+
     const deposit = parseDepositInput(form.deposit, form.depositType);
     if (deposit === null) {
       setError(
@@ -224,9 +247,13 @@ export function EventEditorPage({
       region_prices: regionPrices,
       deposit,
       deposit_type: form.depositType,
+      duration_minutes: duration,
       sessions: sessionNames.map((sessionName, index) => ({
         name: sessionName,
         order: index,
+        ...(sessionDurations[index] != null
+          ? { duration_minutes: sessionDurations[index] }
+          : {}),
       })),
       day_mode: form.dayMode,
       walk_in_mode: form.walkInMode,
@@ -313,7 +340,10 @@ export function EventEditorPage({
             onClick={() =>
               setForm((current) => ({
                 ...current,
-                sessions: [...current.sessions, { id: createRowId(), name: "" }],
+                sessions: [
+                  ...current.sessions,
+                  { id: createRowId(), name: "", duration: "" },
+                ],
               }))
             }
           >
@@ -323,9 +353,28 @@ export function EventEditorPage({
         }
       >
         <SettingsCard >
-          <p className="text-xs text-muted-foreground">
-            Clients book one time slot for each session.
-          </p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="event-duration">Duration (minutes)</Label>
+            <Input
+              id="event-duration"
+              className={inputClassName}
+              type="number"
+              min="15"
+              max="720"
+              step="15"
+              value={form.duration}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  duration: event.target.value,
+                }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              How long each session takes. A session below can use its own
+              duration. Travel time is separate.
+            </p>
+          </div>
           <SortableList
             items={form.sessions}
             getItemId={(session) => session.id}
@@ -334,7 +383,7 @@ export function EventEditorPage({
             }
             className="gap-2"
             renderItem={(session, index) => (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Input
                   className={inputClassName}
                   value={session.name}
@@ -359,6 +408,28 @@ export function EventEditorPage({
                   }
                   aria-label={`Session ${index + 1} name`}
                 />
+                {form.sessions.length > 1 ? (
+                  <Input
+                    className={cn(inputClassName, "sm:w-36")}
+                    type="number"
+                    min="15"
+                    max="720"
+                    step="15"
+                    value={session.duration}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        sessions: current.sessions.map((item) =>
+                          item.id === session.id
+                            ? { ...item, duration: event.target.value }
+                            : item
+                        ),
+                      }))
+                    }
+                    placeholder={form.duration || "Minutes"}
+                    aria-label={`Session ${index + 1} duration in minutes`}
+                  />
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"

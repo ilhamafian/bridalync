@@ -62,6 +62,7 @@ import {
   wizardCardClassName,
 } from "@/components/booking/wizardGlass";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
@@ -148,6 +149,7 @@ import {
 import { toManualTransferDetails } from "@/schemas/settingSchema";
 import {
   ChevronLeftIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   MinusIcon,
   PlusIcon,
@@ -177,7 +179,6 @@ type BookingStep =
   | "name"
   | "events"
   | "datetime"
-  | "location"
   | "style"
   | "addons"
   | "details"
@@ -191,7 +192,6 @@ const BASE_STEP_ORDER: BookingStep[] = [
   "name",
   "events",
   "datetime",
-  "location",
   "style",
   "addons",
   "details",
@@ -199,6 +199,9 @@ const BASE_STEP_ORDER: BookingStep[] = [
   "t&c",
   "payment",
 ];
+
+/** Placeholder key for the session currently being scheduled (not yet in `sessions`). */
+const DRAFT_SESSION_KEY = "__draft__";
 
 function buildStepOrder(
   hasStyles: boolean,
@@ -219,7 +222,6 @@ const PROGRESS_STEPS = [
   { key: "name", titleKey: "stepName" },
   { key: "events", titleKey: "stepEvent" },
   { key: "datetime", titleKey: "stepDate" },
-  { key: "location", titleKey: "stepLocation" },
   { key: "style", titleKey: "stepStyle" },
   { key: "payment", titleKey: "stepPayment" },
 ] as const satisfies readonly { key: string; titleKey: keyof Locale }[];
@@ -236,8 +238,6 @@ function bookingStepToProgressKey(step: BookingStep): ProgressStepKey {
       return "events";
     case "datetime":
       return "datetime";
-    case "location":
-      return "location";
     case "style":
       return "style";
     default:
@@ -769,22 +769,39 @@ export default function ClientPage() {
   const timeScrollLockRef = useRef<{ top: number; docTop: number } | null>(
     null
   );
+  /** After adding a session, scroll the date step back to the top. */
+  const scrollDatetimeAfterAddRef = useRef(false);
   const stepDirectionRef = useRef<1 | -1>(1);
   const [stepsScrolled, setStepsScrolled] = useState(false);
   const catalogLoadedRef = useRef(false);
   const publicReviews = usePublicReviews(client, stepScrollRef);
   const [sessions, setSessions] = useState<SessionForm[]>([]);
   const [sameLocationForAll, setSameLocationForAll] = useState(true);
-  const [sharedWalkIn, setSharedWalkIn] = useState(false);
-  const [sharedLocation, setSharedLocation] = useState<Address | null>(null);
+  const [draftWalkIn, setDraftWalkIn] = useState(false);
+  const [draftLocation, setDraftLocation] = useState<Address | null>(null);
+  const pendingDatetimeActionRef = useRef<"add" | "next" | null>(null);
   const [sessionRoadDistances, setSessionRoadDistances] = useState<
     Record<string, SessionRoadDistance>
   >({});
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<TimeSlot | null>(
-    null
-  );
+  const [readyByOptions, setReadyByOptions] = useState<
+    Array<{
+      time: string;
+      startTime: string;
+      available: boolean;
+      travel: "ok" | "tight" | "unknown";
+    }>
+  >([]);
+  const [readyByLoading, setReadyByLoading] = useState(false);
+  const [readyByOpen, setReadyByOpen] = useState(false);
+  const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   const [readyBy, setReadyBy] = useState("");
+  const chosenReadyBy = readyByOptions.find(
+    (option) => option.available && option.time === readyBy
+  );
+  const selectedTimeSlot = chosenReadyBy
+    ? { startTime: chosenReadyBy.startTime, endTime: chosenReadyBy.time }
+    : null;
   const [contact, setContact] = useState<Client>(EMPTY_CONTACT);
   const [pax, setPax] = useState(1);
   const [party, setParty] = useState<
@@ -811,6 +828,16 @@ export default function ClientPage() {
     stepScrollRef.current?.scrollTo({ top: 0 });
     setStepsScrolled(false);
   }, [step]);
+
+  useEffect(() => {
+    if (!scrollDatetimeAfterAddRef.current) return;
+    scrollDatetimeAfterAddRef.current = false;
+    const scroller = stepScrollRef.current;
+    if (!scroller) return;
+    timeScrollLockRef.current = null;
+    releaseScrollPinRef.current?.();
+    scroller.scrollTo({ top: 0, behavior: "smooth" });
+  }, [sessions.length]);
 
   // Setting the ready-by time rewrites a focused input, and iOS scrolls that
   // input into view. Put the wizard back before the browser paints.
@@ -1051,12 +1078,6 @@ export default function ClientPage() {
 
   const timeSlots = useMemo(() => settings?.time_slots ?? [], [settings]);
 
-  const isDateFullyBooked = (date: Date) =>
-    timeSlots.length > 0 &&
-    timeSlots.every((slot) =>
-      isSlotTaken(date, slot, bookedSlots, sessions)
-    );
-
   const blockedDateKeys = useMemo(
     () => buildBlockedDateSet(blockedDates),
     [blockedDates]
@@ -1077,12 +1098,7 @@ export default function ClientPage() {
   }, [bookingUntil]);
 
   const selectedDateKey = selectedDate ? toDateKey(selectedDate) : null;
-  const isSlotSelected = (slot: TimeSlot) =>
-    selectedTimeSlot !== null && timeSlotsMatch(selectedTimeSlot, slot);
-  const selectionTaken =
-    !selectedDate ||
-    !selectedTimeSlot ||
-    isSlotTaken(selectedDate, selectedTimeSlot, bookedSlots, sessions);
+  const selectionTaken = readyByLoading || !chosenReadyBy;
 
   const offeredStyles = useMemo(
     () =>
@@ -1301,11 +1317,38 @@ export default function ClientPage() {
   const regionPricingEnabled =
     travelPricing.kind === "region_fixed" ||
     (travelPricing.kind === "region_per_event" && selectedEvent !== null);
-  const venueLocations = useMemo(
-    () =>
-      sessions.map((session) => (session.walk_in ? null : session.location)),
-    [sessions]
-  );
+  const venueLocations = useMemo(() => {
+    const fromSessions = sessions.map((session) =>
+      session.walk_in ? null : session.location
+    );
+    if (draftWalkIn) return [...fromSessions, null];
+    if (draftLocation) return [...fromSessions, draftLocation];
+    return fromSessions;
+  }, [sessions, draftWalkIn, draftLocation]);
+  const travelSessions = useMemo(() => {
+    const fromSessions: Array<{
+      client_key: string;
+      location?: Address;
+      walk_in?: boolean;
+    }> = sessions.map((session) => ({
+      client_key: session.client_key,
+      location: session.location,
+      walk_in: session.walk_in,
+    }));
+    if (draftWalkIn && baseAddress) {
+      fromSessions.push({
+        client_key: DRAFT_SESSION_KEY,
+        location: baseAddress,
+        walk_in: true,
+      });
+    } else if (draftLocation) {
+      fromSessions.push({
+        client_key: DRAFT_SESSION_KEY,
+        location: draftLocation,
+      });
+    }
+    return fromSessions;
+  }, [sessions, draftWalkIn, draftLocation, baseAddress]);
   const regionQuote = useRegionQuote(
     venueLocations,
     regionPrices,
@@ -1368,6 +1411,26 @@ export default function ClientPage() {
         walkIn: false,
       });
     }
+    if (sessions.length === 0 && selectedDate) {
+      if (draftWalkIn) {
+        inputs.push({
+          clientKey: DRAFT_SESSION_KEY,
+          regionId: baseRegion,
+          date: selectedDate,
+          walkIn: true,
+        });
+      } else if (draftLocation) {
+        const region = hybridVenueRegions[venueKey(draftLocation.location)];
+        if (region?.status === "error") return { error: t.venueStateUnavailable };
+        if (region?.status !== "ready") return { pending: true as const };
+        inputs.push({
+          clientKey: DRAFT_SESSION_KEY,
+          regionId: region.regionId,
+          date: selectedDate,
+          walkIn: false,
+        });
+      }
+    }
     if (inputs.length === 0) return { pending: true as const };
     const result = quoteHybridEvent({
       baseRegion,
@@ -1395,6 +1458,9 @@ export default function ClientPage() {
     sessions,
     hybridVenueRegions,
     hotDatePriceMap,
+    selectedDate,
+    draftWalkIn,
+    draftLocation,
     t,
     format,
   ]);
@@ -1402,7 +1468,7 @@ export default function ClientPage() {
   const inStateDistanceKeys = useMemo(() => {
     if (!hybridPricing || !baseRegion) return null;
     const keys: string[] = [];
-    for (const session of sessions) {
+    for (const session of travelSessions) {
       if (session.walk_in || !session.location) continue;
       const region = hybridVenueRegions[venueKey(session.location.location)];
       if (region?.status === "ready" && region.regionId === baseRegion) {
@@ -1410,7 +1476,7 @@ export default function ClientPage() {
       }
     }
     return keys.join(",");
-  }, [hybridPricing, baseRegion, sessions, hybridVenueRegions]);
+  }, [hybridPricing, baseRegion, travelSessions, hybridVenueRegions]);
 
   const distanceKmBySessionKey = useMemo(() => {
     const distances: Record<string, number | undefined> = {};
@@ -1675,10 +1741,9 @@ export default function ClientPage() {
       current.filter((session) => session.packageId === selectedPackageId)
     );
     setSelectedDate(undefined);
-    setSelectedTimeSlot(null);
     setReadyBy("");
-    setSharedLocation(null);
-    setSharedWalkIn(false);
+    setDraftLocation(null);
+    setDraftWalkIn(false);
     setSameLocationForAll(true);
     setStyleCategoryBySessionKey({});
     setStyleVariantBySessionKey({});
@@ -1686,78 +1751,120 @@ export default function ClientPage() {
     setTermsAccepted(false);
   }, [selectedPackageId]);
 
-  useEffect(() => {
-    // Keep session locations in sync whenever the shared picker is in use
-    // (explicit "same for all", or a single-session booking).
-    const shareAcrossSessions =
-      sameLocationForAll || sessions.length === 1;
-    if (!shareAcrossSessions) return;
-
-    if (sharedWalkIn) {
-      if (!baseAddress) return;
-      setSessions((current) => {
-        if (current.length === 0) return current;
-        const alreadySynced = current.every(
-          (session) => session.walk_in && session.location === baseAddress
-        );
-        if (alreadySynced) return current;
-        return current.map((session) => ({
-          ...session,
-          location: baseAddress,
-          walk_in: true,
-        }));
-      });
-      return;
-    }
-
-    if (!sharedLocation) return;
-    setSessions((current) => {
-      if (current.length === 0) return current;
-      const alreadySynced = current.every(
-        (session) => !session.walk_in && session.location === sharedLocation
-      );
-      if (alreadySynced) return current;
-      return current.map((session) => ({
-        ...session,
-        location: sharedLocation,
-        walk_in: undefined,
-      }));
-    });
-  }, [sameLocationForAll, sharedLocation, sharedWalkIn, baseAddress, sessions.length]);
-
   const selectedWalkInMode = selectedEvent?.walk_in_mode ?? "default";
 
   useEffect(() => {
     if (selectedWalkInMode === "only" && baseAddress) {
-      setSharedWalkIn(true);
-      setSharedLocation(null);
-      setSessions((current) => {
-        if (current.length === 0) return current;
-        const alreadySynced = current.every(
-          (session) => session.walk_in && session.location === baseAddress
-        );
-        if (alreadySynced) return current;
-        return current.map((session) => ({
-          ...session,
-          location: baseAddress,
-          walk_in: true,
-        }));
-      });
+      setDraftWalkIn(true);
+      setDraftLocation(null);
       return;
     }
 
     if (selectedWalkInMode === "disabled") {
-      setSharedWalkIn(false);
-      setSessions((current) => {
-        if (!current.some((session) => session.walk_in)) return current;
-        return current.map((session) =>
-          session.walk_in
-            ? { ...session, location: undefined, walk_in: undefined }
-            : session
-        );
-      });
+      setDraftWalkIn(false);
     }
-  }, [selectedWalkInMode, baseAddress, sessions.length]);
+  }, [selectedWalkInMode, baseAddress]);
+
+  const draftLocationSet =
+    selectedWalkInMode === "only"
+      ? Boolean(baseAddress)
+      : draftWalkIn
+        ? Boolean(baseAddress)
+        : Boolean(draftLocation);
+  const draftVenueKey = draftWalkIn
+    ? "walk-in"
+    : draftLocation
+      ? `${draftLocation.location.lat.toFixed(6)},${draftLocation.location.lng.toFixed(6)}`
+      : "";
+
+  useEffect(() => {
+    setReadyBy("");
+  }, [draftVenueKey]);
+
+  useEffect(() => {
+    if (
+      step !== "datetime" ||
+      !selectedDateKey ||
+      !selectedPackageId ||
+      !nextSessionToSchedule
+    ) {
+      return;
+    }
+    if (!draftLocationSet) {
+      setReadyByOptions([]);
+      setReadyByLoading(false);
+      return;
+    }
+    if (unservedCheck.status === "loading") return;
+    if (unservedRegion) {
+      setReadyByOptions([]);
+      setReadyByLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setReadyByLoading(true);
+    void fetch(`/api/client/${encodeURIComponent(client)}/availability`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        eventId: selectedPackageId,
+        sessionOrder: nextSessionToSchedule.order,
+        date: selectedDateKey,
+        ...(draftWalkIn
+          ? { walkIn: true }
+          : draftLocation
+            ? { location: draftLocation }
+            : {}),
+        ownSessions: sessions.map((session) => ({
+          date: toDateKey(session.date),
+          startTime: session.time_slot.startTime,
+          ...(session.ready_by ? { readyBy: session.ready_by } : {}),
+          sessionOrder: session.order,
+          ...(session.location ? { location: session.location } : {}),
+          ...(session.walk_in ? { walkIn: true } : {}),
+        })),
+      }),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("availability");
+        return response.json() as Promise<{
+          durationMinutes?: number;
+          readyBy?: Array<{
+            time: string;
+            startTime: string;
+            available: boolean;
+            travel: "ok" | "tight" | "unknown";
+          }>;
+        }>;
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setReadyByOptions(data.readyBy ?? []);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error(error);
+        setReadyByOptions([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setReadyByLoading(false);
+      });
+    return () => controller.abort();
+  }, [
+    step,
+    selectedDateKey,
+    selectedPackageId,
+    nextSessionToSchedule,
+    sessions,
+    client,
+    draftLocationSet,
+    draftWalkIn,
+    draftVenueKey,
+    draftLocation,
+    unservedCheck.status,
+    unservedRegion,
+  ]);
 
   useEffect(() => {
     sessionRoadDistancesRef.current = sessionRoadDistances;
@@ -1773,8 +1880,8 @@ export default function ClientPage() {
       travelPricing.kind === "hybrid"
         ? new Set(inStateDistanceKeys?.split(",").filter(Boolean))
         : null;
-    const sessionsWithLocation = sessions.filter(
-      (session): session is SessionForm & { location: Address } =>
+    const sessionsWithLocation = travelSessions.filter(
+      (session): session is typeof session & { location: Address } =>
         Boolean(session.location) &&
         !session.walk_in &&
         (inStateKeys === null || inStateKeys.has(session.client_key))
@@ -1910,35 +2017,37 @@ export default function ClientPage() {
     return () => {
       abortController.abort();
     };
-  }, [sessions, travelOrigin?.lat, travelOrigin?.lng, travelPricing.kind, inStateDistanceKeys]);
+  }, [travelSessions, travelOrigin?.lat, travelOrigin?.lng, travelPricing.kind, inStateDistanceKeys]);
 
-  function handleAddSession() {
+  function commitDraftSession() {
     if (
       !nextSessionToSchedule ||
       !selectedPackageId ||
       !selectedDate ||
       !selectedTimeSlot ||
-      !readyBy
+      !readyBy ||
+      !draftLocationSet
     ) {
-      return;
+      return null;
     }
     if (isPastBookingWindow(selectedDate, bookingUntil)) {
-      return;
+      return null;
     }
     if (isDateBlocked(selectedDate, blockedDateKeys)) {
-      return;
+      return null;
     }
     if (!isDateAllowedForEvent(dayMode, selectedDate, scheduledDates)) {
-      return;
+      return null;
     }
     if (selectionTaken) {
-      return;
+      return null;
     }
 
+    const clientKey = crypto.randomUUID();
     const nextSessions: SessionForm[] = [
       ...sessions,
       {
-        client_key: crypto.randomUUID(),
+        client_key: clientKey,
         status: "scheduled" as const,
         order: nextSessionToSchedule.order,
         name: nextSessionToSchedule.name,
@@ -1946,21 +2055,48 @@ export default function ClientPage() {
         date: normalizeSessionDate(selectedDate),
         time_slot: selectedTimeSlot,
         ready_by: readyBy,
+        location: draftWalkIn ? baseAddress ?? undefined : draftLocation ?? undefined,
+        walk_in: draftWalkIn || undefined,
       },
     ].sort((a, b) => a.order - b.order);
+    setSessionRoadDistances((current) => {
+      const draft = current[DRAFT_SESSION_KEY];
+      if (!draft) return current;
+      return { ...current, [clientKey]: draft };
+    });
     setSessions(nextSessions);
-    setSelectedTimeSlot(null);
     setReadyBy("");
-    // Same-day events: the remaining sessions can only go on this date.
     setSelectedDate(
       dayMode === "same_day" && nextSessions.length < eventSessions.length
         ? selectedDate
         : undefined
     );
-
-    if (eventSessions.length === 1) {
-      goToNextStep();
+    if (!sameLocationForAll) {
+      setDraftLocation(null);
+      setDraftWalkIn(selectedWalkInMode === "only");
     }
+    return nextSessions;
+  }
+
+  function handleAddSession() {
+    if (unservedRegion) {
+      setUnservedDialogOpen(true);
+      return;
+    }
+    if (outOfStateCheck.status === "ready" && outOfStateCheck.outOfState) {
+      pendingDatetimeActionRef.current = "add";
+      setAccommodationDialogOpen(true);
+      return;
+    }
+    const nextSessions = commitDraftSession();
+    if (!nextSessions) return;
+    if (eventSessions.length === 1) {
+      void leaveDatetime(nextSessions);
+      return;
+    }
+    timeScrollLockRef.current = null;
+    releaseScrollPinRef.current?.();
+    scrollDatetimeAfterAddRef.current = true;
   }
 
   function handleRemoveSession(clientKey: string) {
@@ -1986,6 +2122,7 @@ export default function ClientPage() {
 
   const allLocationsSet =
     sessions.length > 0 && sessions.every((session) => session.location);
+  const regionVenuesReady = allLocationsSet || draftLocationSet;
   const allDistancesReady =
     !travelOrigin ||
     sessions.every((session) => {
@@ -1997,6 +2134,18 @@ export default function ClientPage() {
       }
       return sessionRoadDistances[session.client_key]?.status === "ready";
     });
+  const draftDistanceReady =
+    !travelOrigin ||
+    draftWalkIn ||
+    !draftLocation ||
+    (hybridPricing && baseRegion
+      ? (() => {
+          const region = hybridVenueRegions[venueKey(draftLocation.location)];
+          if (region?.status !== "ready") return false;
+          if (region.regionId !== baseRegion) return true;
+          return sessionRoadDistances[DRAFT_SESSION_KEY]?.status === "ready";
+        })()
+      : sessionRoadDistances[DRAFT_SESSION_KEY]?.status === "ready");
 
   const hybridQuoteReady =
     !hybridPricing || (hybridQuote !== null && "parts" in hybridQuote);
@@ -2015,7 +2164,7 @@ export default function ClientPage() {
           : "error" in hybridQuote
             ? { text: hybridQuote.error, isError: true }
             : null
-      : !regionPricingEnabled || !allLocationsSet
+      : !regionPricingEnabled || !regionVenuesReady
         ? null
         : regionQuote.status === "loading"
           ? { text: t.checkingVenueState, isError: false }
@@ -2039,7 +2188,7 @@ export default function ClientPage() {
       return messages;
     }
 
-    for (const session of sessions) {
+    for (const session of travelSessions) {
       if (session.walk_in || !session.location) {
         messages[session.client_key] = undefined;
         continue;
@@ -2067,12 +2216,10 @@ export default function ClientPage() {
     }
 
     return messages;
-  }, [sessions, sessionRoadDistances, travelOrigin, t, format]);
+  }, [travelSessions, sessionRoadDistances, travelOrigin, t, format]);
 
-  const sharedLocationHelperText =
-    (sameLocationForAll || sessions.length === 1) && sessions.length > 0
-      ? sessionLocationHelperTextByKey[sessions[0].client_key]
-      : undefined;
+  const draftLocationHelperText =
+    sessionLocationHelperTextByKey[DRAFT_SESSION_KEY];
 
   const currentStyleSessionIndex = Math.min(
     styleSessionIndex,
@@ -2086,7 +2233,109 @@ export default function ClientPage() {
     stepScrollRef.current?.scrollTo({ top: 0 });
   }
 
-  function goToNextStep() {
+  async function confirmChosenStarts(scheduled: SessionForm[] = sessions) {
+    if (!selectedPackageId) return true;
+    for (const session of scheduled) {
+      const dateKey = toDateKey(session.date);
+      const response = await fetch(
+        `/api/client/${encodeURIComponent(client)}/availability`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            eventId: selectedPackageId,
+            sessionOrder: session.order,
+            styleId: styleVariantBySessionKey[session.client_key] ?? undefined,
+            date: dateKey,
+            ...(session.walk_in
+              ? { walkIn: true }
+              : session.location
+                ? { location: session.location }
+                : {}),
+            ownSessions: scheduled
+              .filter((other) => other.client_key !== session.client_key)
+              .map((other) => ({
+                date: toDateKey(other.date),
+                startTime: other.time_slot.startTime,
+                ...(other.ready_by ? { readyBy: other.ready_by } : {}),
+                sessionOrder: other.order,
+                styleId: styleVariantBySessionKey[other.client_key] ?? undefined,
+                ...(other.walk_in
+                  ? { walkIn: true }
+                  : other.location
+                    ? { location: other.location }
+                    : {}),
+              })),
+          }),
+        }
+      );
+      if (!response.ok) {
+        setScheduleNotice("That time is no longer available. Choose another time.");
+        setStep("datetime");
+        return false;
+      }
+      const data = (await response.json()) as {
+        readyBy?: Array<{
+          time: string;
+          startTime: string;
+          available: boolean;
+          travel: "ok" | "tight" | "unknown";
+        }>;
+      };
+      const sameTime = data.readyBy?.find(
+        (option) => option.time === session.ready_by
+      );
+      const match = sameTime?.available ? sameTime : undefined;
+      if (!match) {
+        setScheduleNotice(
+          "That time is no longer available. Choose another time."
+        );
+        setStep("datetime");
+        return false;
+      }
+      if (match.startTime !== session.time_slot.startTime) {
+        setSessions((current) =>
+          current.map((item) =>
+            item.client_key === session.client_key
+              ? {
+                  ...item,
+                  time_slot: { startTime: match.startTime, endTime: match.time },
+                }
+              : item
+          )
+        );
+      }
+    }
+    return true;
+  }
+
+  async function leaveDatetime(scheduled: SessionForm[]) {
+    const open = await confirmChosenStarts(scheduled);
+    if (!open) return;
+    goToNextStep();
+  }
+
+  function handleDatetimeNext() {
+    if (unservedRegion) {
+      setUnservedDialogOpen(true);
+      return;
+    }
+    if (outOfStateCheck.status === "ready" && outOfStateCheck.outOfState) {
+      pendingDatetimeActionRef.current = "next";
+      setAccommodationDialogOpen(true);
+      return;
+    }
+    void leaveDatetime(sessions);
+  }
+
+  async function goToNextStep() {
+    if (
+      step === "style" &&
+      currentStyleSessionIndex >= sessions.length - 1
+    ) {
+      const open = await confirmChosenStarts();
+      if (!open) return;
+    }
     stepDirectionRef.current = 1;
     if (step === "style" && currentStyleSessionIndex < sessions.length - 1) {
       showStyleSession(currentStyleSessionIndex + 1);
@@ -2598,14 +2847,14 @@ export default function ClientPage() {
               <h1
                 className={cn(
                   "max-w-md text-center text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50",
-                  isSingleSessionEvent ? "mb-6" : "mb-2"
+                  isSingleSessionEvent || allSessionsScheduled ? "mb-6" : "mb-2"
                 )}
               >
                 {nextSessionToSchedule
                   ? format(t.bookSession, { sessionName: nextSessionToSchedule.name })
-                  : t.allSessionsScheduled}
+                  : t.summary}
               </h1>
-              {!isSingleSessionEvent && (
+              {!isSingleSessionEvent && nextSessionToSchedule ? (
                 <p className="mb-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
                   {format(t.sessionsScheduledCount, {
                     scheduled: sessions.length,
@@ -2614,23 +2863,22 @@ export default function ClientPage() {
                   {" · "}
                   {dayMode === "same_day" ? t.sameDayHint : t.differentDayHint}
                 </p>
-              )}
+              ) : null}
 
               <div className="flex w-full flex-col items-end gap-4">
-                {nextSessionToSchedule && (
-                  <WizardGlass className={wizardCardClassName}>
-                    <CardContent className="flex flex-col items-center gap-4 pt-1">
+                {nextSessionToSchedule ? (
+                  <WizardGlass className={cn(wizardCardClassName, "gap-0")}>
+                    <CardContent className="flex flex-col items-center gap-4 pb-(--card-spacing) pt-1">
                       <Calendar
                         mode="single"
                         locale={dateFnsLocale}
                         selected={selectedDate}
                         onSelect={(date) => {
                           setSelectedDate(date);
-                          setSelectedTimeSlot(null);
+                          setReadyBy("");
                         }}
                         disabled={[
                           { before: new Date() },
-                          (date) => isDateFullyBooked(date),
                           (date) => isDateBlocked(date, blockedDateKeys),
                           (date) => isPastBookingWindow(date, bookingUntil),
                           (date) =>
@@ -2646,258 +2894,187 @@ export default function ClientPage() {
                       />
                     </CardContent>
                     <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
-                      <p className="text-sm font-medium text-foreground">
-                        {t.availableSlots}
-                      </p>
-                      <div className="grid grid-cols-2 gap-3">
-                        {timeSlots.map((slot) => {
-                          const slotTaken = isSlotTaken(
-                            selectedDate,
-                            slot,
-                            bookedSlots,
-                            sessions
-                          );
-                          const selected = isSlotSelected(slot);
-
-                          return (
-                          <Button
-                            key={`${slot.startTime}-${slot.endTime}`}
-                            type="button"
-                            variant={selected ? "default" : "outline"}
-                            size="lg"
-                            aria-pressed={selected}
-                            disabled={!selectedDate || slotTaken}
-                            className={cn(
-                              "h-8 w-full",
-                              selected &&
-                                "bg-rose-800 text-white hover:bg-rose-800/90 hover:text-white",
-                              slotTaken && "opacity-50"
-                            )}
-                            onClick={() =>
-                              setSelectedTimeSlot(selected ? null : slot)
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm font-medium">
+                          {t.bookingLocation}
+                        </Label>
+                        <SessionLocationPicker
+                          embedded
+                          baseAddress={baseAddress}
+                          walkInMode={selectedWalkInMode}
+                          walkIn={draftWalkIn}
+                          onWalkInChange={(value) => {
+                            setDraftWalkIn(value);
+                            if (value) setDraftLocation(null);
+                          }}
+                          location={draftLocation}
+                          onLocationChange={(location) => {
+                            setDraftWalkIn(false);
+                            setDraftLocation(location);
+                          }}
+                          helperText={draftLocationHelperText}
+                          showSameLocationToggle={eventSessions.length > 1}
+                          sameLocationForAll={sameLocationForAll}
+                          onSameLocationForAllChange={(value) => {
+                            setSameLocationForAll(value);
+                            if (value) {
+                              const previous = sessions[0];
+                              if (!previous) return;
+                              setDraftWalkIn(previous.walk_in === true);
+                              setDraftLocation(
+                                previous.walk_in
+                                  ? null
+                                  : previous.location ?? null
+                              );
+                              return;
                             }
-                          >
-                            {formatTimeSlot(slot)}
-                          </Button>
-                          );
-                        })}
+                            if (sessions.length > 0) {
+                              setDraftLocation(null);
+                              setDraftWalkIn(selectedWalkInMode === "only");
+                            }
+                          }}
+                        />
                       </div>
-                      {selectedDateKey &&
-                        timeSlots.every((slot) =>
-                          isSlotTaken(selectedDate, slot, bookedSlots, sessions)
-                        ) && (
-                          <p className="text-sm text-muted-foreground">
-                            {t.allSlotsBooked}
-                          </p>
-                        )}
-                      {selectedTimeSlot && (
-                        <div className="flex flex-col gap-1.5 pt-1">
-                          <Label htmlFor="ready-by" className="text-sm font-medium">
-                            {t.readyByLabel}
-                          </Label>
-                          <Input
-                            id="ready-by"
-                            type="time"
-                            value={readyBy}
-                            onChange={(event) => setReadyBy(event.target.value)}
-                            className="bg-white/50 dark:bg-white/10"
-                          />
-                          <p className="text-xs text-muted-foreground">
-                            {t.readyByHelper}
-                          </p>
-                        </div>
-                      )}
+                      {regionMessage ? (
+                        <p
+                          className={cn(
+                            "text-sm",
+                            regionMessage.isError
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          {regionMessage.text}
+                        </p>
+                      ) : null}
                     </CardFooter>
+                    {draftLocationSet ? (
+                      <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
+                        <div className="flex flex-col gap-1.5">
+                          <Label className="text-sm font-medium">{t.readyByLabel}</Label>
+                          <Popover open={readyByOpen} onOpenChange={setReadyByOpen}>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                disabled={!selectedDate || readyByLoading}
+                                className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-white/50 px-3 text-left text-sm disabled:opacity-50 dark:bg-white/10"
+                              >
+                                <span className={readyBy ? "text-foreground" : "text-muted-foreground"}>
+                                  {readyByLoading
+                                    ? t.readyByChecking
+                                    : !selectedDate
+                                      ? t.readyByPlaceholder
+                                      : readyBy || t.readyByPlaceholder}
+                                </span>
+                                <ChevronDownIcon className="size-4 text-muted-foreground" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                              align="start"
+                              className="max-h-64 w-(--radix-popover-trigger-width) gap-0 overflow-y-auto p-1"
+                            >
+                              {readyByOptions.length === 0 ? (
+                                <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                                  {t.allSlotsBooked}
+                                </p>
+                              ) : (
+                                readyByOptions.map((option) => (
+                                  <button
+                                    key={option.time}
+                                    type="button"
+                                    disabled={!option.available}
+                                    className={cn(
+                                      "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm",
+                                      option.available
+                                        ? "hover:bg-accent"
+                                        : "cursor-not-allowed text-muted-foreground",
+                                      option.time === readyBy &&
+                                        option.available &&
+                                        "bg-rose-800 text-white hover:bg-rose-800"
+                                    )}
+                                    onClick={() => {
+                                      setReadyBy(option.time);
+                                      setReadyByOpen(false);
+                                    }}
+                                  >
+                                    <span>{option.time}</span>
+                                    {option.available ? null : (
+                                      <span className="text-xs">{t.readyByUnavailable}</span>
+                                    )}
+                                  </button>
+                                ))
+                              )}
+                            </PopoverContent>
+                          </Popover>
+                          <p className="text-xs text-muted-foreground">{t.readyByHelper}</p>
+                          {readyByOptions.some((option) => !option.available) ? (
+                            <p className="text-xs text-muted-foreground">{t.readyByTakenHint}</p>
+                          ) : null}
+                        </div>
+                        {selectedDateKey &&
+                        !readyByLoading &&
+                        readyByOptions.length > 0 &&
+                        readyByOptions.every((option) => !option.available) ? (
+                          <p className="text-sm text-muted-foreground">{t.allSlotsBooked}</p>
+                        ) : null}
+                        {scheduleNotice ? (
+                          <p className="text-sm text-destructive">{scheduleNotice}</p>
+                        ) : null}
+                      </CardFooter>
+                    ) : null}
                   </WizardGlass>
-                )}
-
-                {(!isSingleSessionEvent || allSessionsScheduled) && (
+                ) : (
                   <div className="w-full space-y-2">
-                    <p className="text-sm font-medium text-foreground">
-                      {t.yourBookings}
-                    </p>
                     <BookingSessionList
                       sessions={sessions}
                       onRemove={handleRemoveSession}
-                      emptyMessage={t.noSessionsYet}
+                      showLocation
                       frosted
                     />
                   </div>
                 )}
 
                 <div className="flex w-full justify-end gap-2">
-                  {nextSessionToSchedule && (
+                  {nextSessionToSchedule ? (
                     <Button
                       type="button"
-                      variant={isSingleSessionEvent ? "default" : "outline"}
                       size="lg"
-                      className={
-                        isSingleSessionEvent
-                          ? "bg-rose-800 text-white hover:bg-rose-800/90"
-                          : undefined
+                      className="bg-rose-800 text-white hover:bg-rose-800/90"
+                      disabled={
+                        !selectedTimeSlot ||
+                        !readyBy ||
+                        selectionTaken ||
+                        !draftLocationSet ||
+                        !draftDistanceReady ||
+                        (!regionReady && !unservedRegion) ||
+                        unservedCheck.status === "loading" ||
+                        outOfStateCheck.status === "loading"
                       }
-                      disabled={!selectedTimeSlot || !readyBy || selectionTaken}
                       onClick={handleAddSession}
                     >
                       {format(t.addSession, {
                         sessionName: nextSessionToSchedule.name,
                       })}
+                      <ChevronRightIcon />
                     </Button>
-                  )}
-                  {(!isSingleSessionEvent || allSessionsScheduled) && (
+                  ) : (
                     <Button
                       size="lg"
                       className="bg-rose-800 text-white hover:bg-rose-800/90"
-                      disabled={!allSessionsScheduled}
-                      onClick={goToNextStep}
+                      disabled={
+                        !allSessionsScheduled ||
+                        !allDistancesReady ||
+                        (!regionReady && !unservedRegion) ||
+                        unservedCheck.status === "loading" ||
+                        outOfStateCheck.status === "loading"
+                      }
+                      onClick={handleDatetimeNext}
                     >
                       {t.next}
                       <ChevronRightIcon />
                     </Button>
                   )}
                 </div>
-              </div>
-            </div>
-          )}
-          {step === "location" && (
-            <div className="flex w-full max-w-md flex-1 flex-col items-center justify-center">
-              <h1 className="mb-4 max-w-md text-center text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                {t.bookingLocation}
-              </h1>
-
-              <div className="flex w-full flex-col items-end gap-4">
-                <SessionLocationPicker
-                  sessions={sessions}
-                  baseAddress={baseAddress}
-                  walkInMode={selectedWalkInMode}
-                  sameLocationForAll={sameLocationForAll}
-                  onSameLocationForAllChange={(value) => {
-                    setSameLocationForAll(value);
-                    if (!value) return;
-                    const allWalkIn =
-                      sessions.length > 0 &&
-                      sessions.every((session) => session.walk_in);
-                    setSharedWalkIn(allWalkIn);
-                    if (!allWalkIn) {
-                      setSharedLocation(
-                        sessions.find(
-                          (session) => session.location && !session.walk_in
-                        )?.location ?? null
-                      );
-                    }
-                  }}
-                  sharedWalkIn={sharedWalkIn}
-                  onSharedWalkInChange={(value) => {
-                    setSharedWalkIn(value);
-                    if (value && baseAddress) {
-                      setSharedLocation(null);
-                      setSessions((current) =>
-                        current.map((session) => ({
-                          ...session,
-                          location: baseAddress,
-                          walk_in: true,
-                        }))
-                      );
-                      return;
-                    }
-                    setSharedWalkIn(false);
-                    setSessions((current) =>
-                      current.map((session) => ({
-                        ...session,
-                        location: undefined,
-                        walk_in: undefined,
-                      }))
-                    );
-                  }}
-                  sharedLocation={sharedLocation}
-                  onSharedLocationChange={(location) => {
-                    setSharedWalkIn(false);
-                    setSharedLocation(location);
-                    // Apply immediately so Next enables without waiting on the sync effect.
-                    if (sameLocationForAll || sessions.length === 1) {
-                      setSessions((current) =>
-                        current.map((session) => ({
-                          ...session,
-                          location,
-                          walk_in: undefined,
-                        }))
-                      );
-                    }
-                  }}
-                  sharedLocationHelperText={sharedLocationHelperText}
-                  sessionLocationHelperTextByKey={sessionLocationHelperTextByKey}
-                  onSessionWalkInChange={(clientKey, walkIn) =>
-                    setSessions((current) =>
-                      current.map((session) =>
-                        session.client_key === clientKey
-                          ? {
-                              ...session,
-                              walk_in: walkIn || undefined,
-                              location: walkIn
-                                ? baseAddress ?? undefined
-                                : undefined,
-                            }
-                          : session
-                      )
-                    )
-                  }
-                  onSessionLocationChange={(clientKey, location) =>
-                    setSessions((current) =>
-                      current.map((session) =>
-                        session.client_key === clientKey
-                          ? { ...session, location, walk_in: undefined }
-                          : session
-                      )
-                    )
-                  }
-                />
-
-                <div className="w-full space-y-2 @4xl/client:hidden">
-                  <p className="text-sm font-medium text-foreground">{t.summary}</p>
-                  <BookingSessionList sessions={sessions} showLocation frosted />
-                </div>
-
-                {regionMessage ? (
-                  <p
-                    className={cn(
-                      "w-full text-sm",
-                      regionMessage.isError
-                        ? "text-destructive"
-                        : "text-muted-foreground"
-                    )}
-                  >
-                    {regionMessage.text}
-                  </p>
-                ) : null}
-
-                <Button
-                  size="lg"
-                  className="bg-rose-800 text-white hover:bg-rose-800/90"
-                  disabled={
-                    !allLocationsSet ||
-                    !allDistancesReady ||
-                    (!regionReady && !unservedRegion) ||
-                    unservedCheck.status === "loading" ||
-                    outOfStateCheck.status === "loading"
-                  }
-                  onClick={() => {
-                    if (unservedRegion) {
-                      setUnservedDialogOpen(true);
-                      return;
-                    }
-                    if (
-                      outOfStateCheck.status === "ready" &&
-                      outOfStateCheck.outOfState
-                    ) {
-                      setAccommodationDialogOpen(true);
-                      return;
-                    }
-                    goToNextStep();
-                  }}
-                >
-                  {t.next}
-                  <ChevronRightIcon />
-                </Button>
               </div>
 
               <AlertDialog
@@ -2919,7 +3096,21 @@ export default function ClientPage() {
                     <AlertDialogAction
                       onClick={() => {
                         setAccommodationDialogOpen(false);
-                        goToNextStep();
+                        const action = pendingDatetimeActionRef.current;
+                        pendingDatetimeActionRef.current = null;
+                        if (action === "add") {
+                          const nextSessions = commitDraftSession();
+                          if (!nextSessions) return;
+                          if (eventSessions.length === 1) {
+                            void leaveDatetime(nextSessions);
+                            return;
+                          }
+                          timeScrollLockRef.current = null;
+                          releaseScrollPinRef.current?.();
+                          scrollDatetimeAfterAddRef.current = true;
+                          return;
+                        }
+                        void leaveDatetime(sessions);
                       }}
                     >
                       {t.accommodationAgree}

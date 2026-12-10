@@ -37,6 +37,7 @@ type VariantRow = {
   deposit: string;
   depositType: DepositType;
   extraPrice: string;
+  duration: string;
   image_urls: string[];
 };
 
@@ -52,6 +53,7 @@ function emptyVariant(): VariantRow {
     deposit: "",
     depositType: "fixed",
     extraPrice: "",
+    duration: "",
     image_urls: [],
   };
 }
@@ -65,6 +67,7 @@ function toRows(style: StyleItem | null): VariantRow[] {
     deposit: variant.deposit.toString(),
     depositType: variant.deposit_type ?? "fixed",
     extraPrice: variant.event_extra_price ? variant.event_extra_price.toString() : "",
+    duration: variant.duration_minutes?.toString() ?? "",
     image_urls: variant.image_urls,
   }));
 }
@@ -159,6 +162,21 @@ export function StyleEditorPage({
         setError(`Enter a valid extra charge for ${variant.name.trim()}.`);
         return;
       }
+      const durationText = variant.duration.trim();
+      let durationMinutes: number | undefined;
+      if (durationText) {
+        durationMinutes = Number(durationText);
+        if (
+          !Number.isInteger(durationMinutes) ||
+          durationMinutes < 15 ||
+          durationMinutes > 12 * 60
+        ) {
+          setError(
+            `Enter a duration between 15 and 720 minutes for ${variant.name.trim()}.`
+          );
+          return;
+        }
+      }
       payloadVariants.push({
         name: variant.name.trim(),
         order: index,
@@ -166,6 +184,7 @@ export function StyleEditorPage({
         deposit: deposit ?? 0,
         deposit_type: variant.depositType,
         event_extra_price: Math.round(extraPrice),
+        ...(durationMinutes != null ? { duration_minutes: durationMinutes } : {}),
         ...(styleTerms.kind === "look"
           ? { image_urls: variant.image_urls }
           : { image_url: variant.image_urls[0] }),
@@ -363,6 +382,26 @@ export function StyleEditorPage({
                   <ProcessingFeeHint amountRm={variant.extraPrice} includeFixed={false} />
                 </div>
               )}
+
+              <div className="flex flex-col gap-1.5">
+                <Label>Duration (minutes, optional)</Label>
+                <Input
+                  className={inputClassName}
+                  type="number"
+                  min="15"
+                  max="720"
+                  step="15"
+                  value={variant.duration}
+                  onChange={(event) =>
+                    updateVariant(variant.id, { duration: event.target.value })
+                  }
+                  placeholder="Event duration"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Replaces the event duration when a client picks this{" "}
+                  {styleTerms.one}. Leave blank to keep the event duration.
+                </p>
+              </div>
 
               <StyleImagePicker
                 value={variant.image_urls}

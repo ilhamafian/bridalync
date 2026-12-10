@@ -34,6 +34,10 @@ import { serializeBooking } from "@/utils/booking/serializeBooking";
 import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { normalizeSessionDate } from "@/utils/booking/availability";
 import {
+  assertSessionsAvailable,
+  ScheduleRejectedError,
+} from "@/utils/booking/availability.server";
+import {
   buildImportedPayment,
   importedInvoiceLabel,
 } from "@/utils/booking/importedPayment";
@@ -334,8 +338,13 @@ export async function PATCH(
             customAddOns: data.customAddOns ?? existing.customAddOns,
           });
 
+        const scheduleWarnings = await assertSessionsAvailable(userId, storedSessions, {
+          travelPolicy: "warn",
+          excludeBookingId: id,
+        });
         updatePayload = {
           ...updatePayload,
+          scheduleWarnings,
           packageIds: savingCustom ? [] : packageIds,
           packageNames,
           customEvent: savingCustom ? data.customEvent : null,
@@ -436,6 +445,9 @@ export async function PATCH(
 
     return createResponse(await toClientFacingBooking(updated));
   } catch (error) {
+    if (error instanceof ScheduleRejectedError) {
+      return createResponse({ error: error.message }, 409);
+    }
     if (error instanceof Error) {
       return createResponse({ error: error.message }, 400);
     }

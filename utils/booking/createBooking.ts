@@ -58,6 +58,13 @@ import {
   hasOverlappingSessions,
 } from "@/utils/booking/events";
 import { resolveSessionDistancesKm } from "@/utils/booking/roadDistance.server";
+import {
+  clockFromDuration,
+  formatClock,
+  parseClock,
+  resolveSessionDurationMinutes,
+  usualSlotLengthMinutes,
+} from "@/utils/booking/schedule";
 import { countSessionSlots } from "@/utils/booking/slots";
 import { getDistanceRates } from "@/utils/booking/travel";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
@@ -94,6 +101,7 @@ type ResolvedSessionStyle = {
   lineItemName: string;
   price: number;
   deposit: number;
+  durationMinutes?: number;
 };
 
 async function resolveSessionStyle(
@@ -147,6 +155,9 @@ async function resolveSessionStyle(
       variant.deposit_type,
       effectivePrice
     ),
+    ...(variant.duration_minutes != null
+      ? { durationMinutes: variant.duration_minutes }
+      : {}),
   };
 }
 
@@ -179,6 +190,9 @@ async function resolveEventSessionStyle(
     styleId: styleInput.id,
     styleName: `${styleDoc.name} — ${variant.name}`,
     extraRm: getStyleExtraRm(variant),
+    ...(variant.duration_minutes != null
+      ? { durationMinutes: variant.duration_minutes }
+      : {}),
   };
 }
 
@@ -228,8 +242,7 @@ function validateLegacyPackageSelection(
 function validateEventSessions(
   input: BookingQuotationInput,
   packageId: string,
-  pkg: Package,
-  timeSlots: TimeSlot[]
+  pkg: Package
 ): BookingSessionInput[] {
   const eventSessions = getEventSessions(pkg);
   if (input.sessions.length !== eventSessions.length) {
@@ -240,9 +253,6 @@ function validateEventSessions(
   for (const session of ordered) {
     if (session.packageId !== packageId) {
       throw new Error("Session event mismatch");
-    }
-    if (countSessionSlots(session.time_slot, timeSlots) > 1) {
-      throw new Error("Each session can only use one time slot.");
     }
   }
 
@@ -413,7 +423,7 @@ export async function resolveBookingQuotation(
     if (!event) {
       throw new Error("Package not found");
     }
-    sessions = validateEventSessions(input, eventId, event, settings.time_slots);
+    sessions = validateEventSessions(input, eventId, event);
   }
 
   const walkInMode = !customEvent && !legacy ? event?.walk_in_mode : undefined;
@@ -450,7 +460,7 @@ export async function resolveBookingQuotation(
       (session) =>
         [
           session.client_key,
-          customEvent
+          !legacy || customEvent
             ? 1
             : countSessionSlots(session.time_slot, settings.time_slots),
         ] as const
@@ -525,7 +535,7 @@ export async function resolveBookingQuotation(
 
   const resolvedSessionStyles = new Map<
     string,
-    Pick<ResolvedSessionStyle, "styleId" | "styleName">
+    Pick<ResolvedSessionStyle, "styleId" | "styleName" | "durationMinutes">
   >();
   let selectedSessionStyles:
     | Array<{
@@ -585,6 +595,40 @@ export async function resolveBookingQuotation(
         });
       }
     }
+  }
+
+  if (!legacy) {
+    const fallbackMinutes = usualSlotLengthMinutes(settings.time_slots);
+    const namedSessions = event ? getEventSessions(event) : [];
+    sessions = sessions.map((session, index) => {
+      const start = parseClock(session.time_slot.startTime);
+      let end = parseClock(session.time_slot.endTime);
+      if (end <= start) end += 24 * 60;
+      const minutes = customEvent
+        ? Math.min(720, Math.max(1, end - start))
+        : resolveSessionDurationMinutes({
+            eventDuration: event?.duration_minutes,
+            sessionDuration: namedSessions[index]?.duration_minutes,
+            styleDuration: resolvedSessionStyles.get(session.client_key)
+              ?.durationMinutes,
+            fallbackMinutes,
+          });
+      const readyByMinutes = session.ready_by
+        ? parseClock(session.ready_by)
+        : null;
+      const startFromReadyBy =
+        readyByMinutes != null ? readyByMinutes - minutes : null;
+      const clock =
+        startFromReadyBy != null && startFromReadyBy >= 0
+          ? clockFromDuration(formatClock(startFromReadyBy), minutes)
+          : clockFromDuration(session.time_slot.startTime, minutes);
+      return {
+        ...session,
+        duration_minutes: minutes,
+        ...(clock.ends_next_day ? { ends_next_day: true } : {}),
+        time_slot: { startTime: clock.startTime, endTime: clock.endTime },
+      };
+    });
   }
 
   const travelPricing = getTravelPricing(settings.travel, chargeBy);

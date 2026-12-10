@@ -12,6 +12,8 @@ import {
 } from "@tabler/icons-react";
 
 import { BackButton } from "@/components/dashboard/BackButton";
+import { formatClock, klParts } from "@/utils/booking/schedule";
+import type { TimeBlockItem } from "@/utils/dashboardShell";
 import { parseDateKey } from "@/components/dashboard/DashboardCalendar";
 import { EmptyCard } from "@/components/dashboard/DashboardHome";
 import {
@@ -209,6 +211,49 @@ function BlockedSlotsList({
   );
 }
 
+function TimeBlockList({
+  blocks,
+  busyKey,
+  onDelete,
+}: {
+  blocks: TimeBlockItem[];
+  busyKey: string | null;
+  onDelete: (block: TimeBlockItem) => void;
+}) {
+  if (blocks.length === 0) return null;
+  return (
+    <GlassCard className="overflow-hidden">
+      <ul className="divide-y divide-white/50 dark:divide-white/10">
+        {blocks.map((block) => {
+          const start = klParts(new Date(block.start));
+          const end = klParts(new Date(block.end));
+          const when = `${format(parseDateKey(start.dateKey), "EEE, d MMM yyyy")} · ${formatClock(start.minutes)} – ${formatClock(end.minutes)}`;
+          return (
+            <li key={block._id} className="flex items-center gap-3 py-3 pr-2 pl-4">
+              <IconBadge icon={IconClockOff} />
+              <RowText
+                title={block.title}
+                description={`${when}${block.recurrence ? ` · ${block.recurrence.frequency}` : ""}`}
+              />
+              <Button type="button" variant="ghost" size="sm" asChild>
+                <Link href={`/dashboard/blocked/slots/new?block=${block._id}`} scroll={false}>
+                  Edit
+                </Link>
+              </Button>
+              <UnblockButton
+                title={block.title}
+                description="This removes the whole series."
+                disabled={busyKey === block._id}
+                onConfirm={() => onDelete(block)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </GlassCard>
+  );
+}
+
 function BlockMenu() {
   return (
     <DropdownMenu>
@@ -228,7 +273,7 @@ function BlockMenu() {
         <DropdownMenuItem asChild>
           <Link href="/dashboard/blocked/slots/new" scroll={false}>
             <IconClockOff />
-            Block slots
+            Block time
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -241,17 +286,21 @@ export type BlockedTab = "dates" | "slots";
 export function BlockedPage({
   dates,
   slots,
+  timeBlocks,
   tab,
   onTabChange,
   onDatesChange,
   onSlotsChange,
+  onTimeBlocksChange,
 }: {
   dates: BlockedDateItem[];
   slots: BlockedSlotItem[];
+  timeBlocks: TimeBlockItem[];
   tab: BlockedTab;
   onTabChange: (tab: BlockedTab) => void;
   onDatesChange: (dates: BlockedDateItem[]) => void;
   onSlotsChange: (slots: BlockedSlotItem[]) => void;
+  onTimeBlocksChange: (blocks: TimeBlockItem[]) => void;
 }) {
   const [range, setRange] = useState<DateRange | undefined>();
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -310,6 +359,25 @@ export function BlockedPage({
       const key = blockedSlotKey(slot);
       onSlotsChange(slots.filter((item) => blockedSlotKey(item) !== key));
       setSuccess("Slot unblocked.");
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeleteBlock(block: TimeBlockItem) {
+    setBusyKey(block._id);
+    setError(null);
+    setSuccess(null);
+    try {
+      const response = await fetch(`/api/time-blocks/${block._id}`, { method: "DELETE" });
+      if (!response.ok) {
+        setError("Could not delete this block.");
+        return;
+      }
+      onTimeBlocksChange(timeBlocks.filter((item) => item._id !== block._id));
+      setSuccess("Time block deleted.");
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -381,7 +449,7 @@ export function BlockedPage({
               Dates
             </TabsTrigger>
             <TabsTrigger value="slots" className="text-sm">
-              Slots
+              Time
             </TabsTrigger>
           </TabsList>
           <DateRangeFilter
@@ -399,13 +467,20 @@ export function BlockedPage({
             onUnblock={(range) => void handleUnblock(range)}
           />
         </TabsContent>
-        <TabsContent value="slots">
-          <BlockedSlotsList
-            slots={visibleSlots}
-            filtered={filtered}
+        <TabsContent value="slots" className="flex flex-col gap-3">
+          <TimeBlockList
+            blocks={timeBlocks}
             busyKey={busyKey}
-            onUnblock={(slot) => void handleUnblockSlot(slot)}
+            onDelete={(block) => void handleDeleteBlock(block)}
           />
+          {visibleSlots.length > 0 || timeBlocks.length === 0 ? (
+            <BlockedSlotsList
+              slots={visibleSlots}
+              filtered={filtered}
+              busyKey={busyKey}
+              onUnblock={(slot) => void handleUnblockSlot(slot)}
+            />
+          ) : null}
         </TabsContent>
       </Tabs>
     </div>

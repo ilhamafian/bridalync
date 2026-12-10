@@ -182,15 +182,56 @@ export const messageSettingSchema = z.object({
 
 export const timeOfDaySchema = z.string().regex(hhmm, "Expected HH:mm");
 
-export const timeSlotSchema = z
-  .object({
-    startTime: z.string().regex(hhmm, "Expected HH:mm"),
-    endTime: z.string().regex(hhmm, "Expected HH:mm"),
-  })
-  .refine(({ startTime, endTime }) => startTime < endTime, {
+/** Clock range that may cross midnight. Settings slots still use `timeSlotSchema`. */
+export const clockRangeSchema = z.object({
+  startTime: z.string().regex(hhmm, "Expected HH:mm"),
+  endTime: z.string().regex(hhmm, "Expected HH:mm"),
+});
+
+export const timeSlotSchema = clockRangeSchema.refine(
+  ({ startTime, endTime }) => startTime < endTime,
+  {
     message: "End time must be after start time",
     path: ["endTime"],
+  }
+);
+
+/** Service length in minutes. Separate from the travel buffer. */
+export const DURATION_MINUTES_MIN = 15;
+export const DURATION_MINUTES_MAX = 12 * 60;
+export const durationMinutesSchema = z
+  .number()
+  .int()
+  .min(DURATION_MINUTES_MIN)
+  .max(DURATION_MINUTES_MAX);
+
+export const SCHEDULE_INTERVALS = [5, 10, 15, 30, 60] as const;
+export const scheduleIntervalSchema = z.union([
+  z.literal(5),
+  z.literal(10),
+  z.literal(15),
+  z.literal(30),
+  z.literal(60),
+]);
+export const DEFAULT_SCHEDULE_INTERVAL = 30;
+export const DEFAULT_TRAVEL_BUFFER_MINUTES = 30;
+export const DEFAULT_DURATION_MINUTES = 120;
+
+export const scheduleSettingSchema = z
+  .object({
+    start: timeOfDaySchema,
+    end: timeOfDaySchema,
+    interval_minutes: scheduleIntervalSchema,
+    /** Added to the drive between two locations. Missing on old settings = 30 when derived. */
+    travel_buffer_minutes: z.number().int().min(0).max(24 * 60),
+  })
+  .refine(({ start, end }) => start < end, {
+    message: "End time must be after start time",
+    path: ["end"],
   });
+
+export type ScheduleSetting = z.infer<typeof scheduleSettingSchema>;
+export type ScheduleInterval = z.infer<typeof scheduleIntervalSchema>;
 
 export const MUA_TIME_SLOTS = [
   { startTime: "06:00", endTime: "08:00" },
@@ -249,6 +290,11 @@ export const settingSchema = z.object({
   payment: paymentSettingSchema.default(() => paymentSettingSchema.parse({})),
   invoice: invoiceSettingSchema.default(() => invoiceSettingSchema.parse({})),
   time_slots: timeSlotSettingSchema,
+  /**
+   * Working hours and start-time interval. Missing = derived from `time_slots`
+   * (earliest start through latest end) and not written until the stylist saves.
+   */
+  schedule: scheduleSettingSchema.optional(),
   /** Missing = off. */
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.optional(),
@@ -286,6 +332,7 @@ export const settingUpdateSchema = z.object({
   payment: paymentSettingSchema.partial().optional(),
   invoice: invoiceSettingSchema.partial().optional(),
   time_slots: z.array(timeSlotSchema).optional(),
+  schedule: scheduleSettingSchema.optional(),
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.partial().optional(),
   show_add_on_prices: z.boolean().optional(),

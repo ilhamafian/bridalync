@@ -7,7 +7,7 @@ import {
 } from "@/schemas/clientInfoSchema";
 import { depositTypeSchema, packageDayModeSchema } from "@/schemas/packageSchema";
 import { userRoleSchema } from "@/schemas/roleSchema";
-import { sessionSchema } from "@/schemas/sessionSchema";
+import { refineSessionSpan, sessionObjectSchema } from "@/schemas/sessionSchema";
 import {
   type ManualTransferDetails,
   timeOfDaySchema,
@@ -107,9 +107,11 @@ export const quotationSummarySchema = z.object({
   breakdown: quotationBreakdownSchema.optional(),
 });
 
-export const bookingSessionSchema = sessionSchema.extend({
-  client_key: z.string().optional(),
-});
+export const bookingSessionSchema = sessionObjectSchema
+  .extend({
+    client_key: z.string().optional(),
+  })
+  .superRefine(refineSessionSpan);
 
 export const paymentChannelSchema = z.enum([
   "manual_transfer",
@@ -191,6 +193,45 @@ export const bookingSchema = z.object({
    * (several events, one session each, multi-slot sessions); those keep their old rules when edited.
    */
   dayMode: packageDayModeSchema.optional(),
+  /**
+   * Travel gap the stylist can still accept. Set when booking requests are on,
+   * or when a dashboard booking is saved with a short or unknown drive.
+   * Never shown to the client as a private reason.
+   */
+  scheduleWarnings: z
+    .array(
+      z.object({
+        code: z.enum(["tight_travel", "travel_unknown"]),
+        driveMinutes: z.number().int().nonnegative().optional(),
+        bufferMinutes: z.number().int().nonnegative(),
+        availableMinutes: z.number().int(),
+      })
+    )
+    .optional(),
+  /**
+   * Stored drive for the request review. Reused until the pins, times, previous
+   * stop, or buffer change, so opening the request does not call Google again.
+   */
+  travelReview: z
+    .object({
+      key: z.string().min(1),
+      sessions: z.array(
+        z.object({
+          index: z.number().int().nonnegative(),
+          source: z.enum(["previous", "base", "same_place", "at_base", "none"]),
+          driveMinutes: z.number().int().nonnegative().nullable(),
+          arriveAt: z.string().nullable(),
+          arrivesNextDay: z.boolean(),
+          leaveBy: z.string().nullable(),
+          leavesPreviousDay: z.boolean(),
+          arriveBy: z.string(),
+          bufferMinutes: z.number().int().nonnegative(),
+          spareMinutes: z.number().int().nullable(),
+          tight: z.boolean(),
+        })
+      ),
+    })
+    .optional(),
   addOnIds: z.array(z.string()),
   sessions: z.array(bookingSessionSchema),
   invoice: quotationSummarySchema,
@@ -291,6 +332,8 @@ const bookingSessionInputSchema = z.object({
   order: z.number(),
   date: z.coerce.date(),
   time_slot: timeSlotSchema,
+  duration_minutes: z.number().int().min(1).optional(),
+  ends_next_day: z.boolean().optional(),
   ready_by: timeOfDaySchema.optional(),
   location: addressSchema,
   /** Client comes to the stylist's saved place; the server replaces `location`. */
@@ -373,6 +416,7 @@ export const publicBookingSchema = bookingSchema
     clientDetailsUpdatedAt: true,
     clientCancelledAt: true,
     remarks: true,
+    travelReview: true,
     platformFeeCollectedRm: true,
   })
   .extend({

@@ -20,6 +20,7 @@ export type CatalogStyle = {
     deposit: number;
     deposit_type?: DepositType;
     event_extra_price?: number;
+    duration_minutes?: number;
     /** Styles have at most one; looks up to five. */
     image_urls: string[];
   }>;
@@ -35,6 +36,7 @@ type StoredVariant = {
   deposit: number;
   deposit_type?: DepositType;
   event_extra_price?: number;
+  duration_minutes?: number;
   image_url?: string;
   image_urls?: string[];
 };
@@ -65,6 +67,9 @@ function toCatalogStyle(
       ...(variant.deposit_type ? { deposit_type: variant.deposit_type } : {}),
       ...(variant.event_extra_price
         ? { event_extra_price: variant.event_extra_price }
+        : {}),
+      ...(variant.duration_minutes != null
+        ? { duration_minutes: variant.duration_minutes }
         : {}),
       image_urls:
         variant.image_urls ?? (variant.image_url ? [variant.image_url] : []),

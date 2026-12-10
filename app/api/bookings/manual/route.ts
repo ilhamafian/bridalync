@@ -10,7 +10,11 @@ import { getUserRoles } from "@/schemas/roleSchema";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
-import { assertSessionsAvailable } from "@/utils/booking/availability.server";
+import {
+  assertSessionsAvailable,
+  ScheduleRejectedError,
+  withScheduleTransaction,
+} from "@/utils/booking/availability.server";
 import {
   resolveManualBookingParty,
   resolveOptionalInstagram,
@@ -107,16 +111,6 @@ export async function POST(req: NextRequest) {
       return createResponse({ error: serviceError }, 400);
     }
 
-    try {
-      await assertSessionsAvailable(userId, data.sessions);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "One or more selected slots are unavailable.";
-      return createResponse({ error: message }, 409);
-    }
-
     const { invoice, packageNames, sessions, dayMode, paymentOption } =
       await resolveBookingQuotation(userId, quotationInput, {
         relaxPaymentDeadline: true,
@@ -140,7 +134,12 @@ export async function POST(req: NextRequest) {
       depositPaidAt = paid.date;
     }
 
-    const booking = await createBooking({
+    const booking = await withScheduleTransaction(async (mongoSession) => {
+      const scheduleWarnings = await assertSessionsAvailable(userId, sessions, {
+        travelPolicy: "warn",
+        mongoSession,
+      });
+      return createBooking({
       freelancerUsername: username,
       freelancerUserId: userId,
       contact: data.contact,
@@ -161,16 +160,21 @@ export async function POST(req: NextRequest) {
       sessions,
       invoice,
       paymentOption,
+      ...(scheduleWarnings.length > 0 ? { scheduleWarnings } : {}),
       ...(data.remarks ? { remarks: data.remarks } : {}),
       status: depositPaidAt ? "confirmed" : "pending",
       ...(depositPaidAt
         ? { depositPaidAt, paymentChannel: "manual_transfer" as const }
         : { paymentLinkAt: new Date() }),
+    }, { session: mongoSession });
     });
     scheduleBookingCalendarSync(booking._id.toString());
 
     return createResponse({ booking: serializeBooking(booking) }, 201);
   } catch (error) {
+    if (error instanceof ScheduleRejectedError) {
+      return createResponse({ error: error.message }, 409);
+    }
     if (error instanceof Error) {
       return createResponse({ error: error.message }, 400);
     }

@@ -1,4 +1,5 @@
 import {
+  ClientSession,
   Collection,
   Db,
   Filter,
@@ -63,6 +64,7 @@ export abstract class ModelBase<T extends Record<string, any>> {
       skip?: number;
       limit?: number;
       sort?: Sort;
+      session?: ClientSession;
     } = {}
   ): Promise<WithId<T>[]> {
     const collection = await this.getCollection();
@@ -75,7 +77,7 @@ export abstract class ModelBase<T extends Record<string, any>> {
     return collection.countDocuments(query);
   }
 
-  async create(data: T): Promise<WithId<T>> {
+  async create(data: T, options?: { session?: ClientSession }): Promise<WithId<T>> {
     const now = new Date();
     const validated = this.validate({
       ...(data as any),
@@ -84,7 +86,8 @@ export abstract class ModelBase<T extends Record<string, any>> {
     });
     const collection = await this.getCollection();
     const result = await collection.insertOne(
-      validated as OptionalUnlessRequiredId<T>
+      validated as OptionalUnlessRequiredId<T>,
+      { session: options?.session }
     );
     if (!result.insertedId) throw new Error("Failed to insert document");
     return { _id: result.insertedId, ...validated } as WithId<T>;
@@ -93,14 +96,16 @@ export abstract class ModelBase<T extends Record<string, any>> {
   async update(
     id: string,
     updateData: Partial<T>,
-    schemaOverride?: ZodSchema<Partial<T>>
+    schemaOverride?: ZodSchema<Partial<T>>,
+    options?: { session?: ClientSession }
   ) {
     const schemaToUse = schemaOverride ?? this.schema;
     const validated = schemaToUse.parse(updateData);
     const collection = await this.getCollection();
     return collection.updateOne(
       this.buildIdFilter(id),
-      { $set: { ...(validated as any), updated_at: new Date() } } as any
+      { $set: { ...(validated as any), updated_at: new Date() } } as any,
+      { session: options?.session }
     );
   }
 

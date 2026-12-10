@@ -7,7 +7,12 @@ import { SettingModel } from "@/models/Setting";
 import { createBookingRequestSchema } from "@/schemas/bookingSchema";
 import { paymentSettingSchema, hasManualTransferDetails } from "@/schemas/settingSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
-import { assertSessionsAvailable } from "@/utils/booking/availability.server";
+import {
+  assertSessionsAvailable,
+  publicScheduleErrorMessage,
+  ScheduleRejectedError,
+  withScheduleTransaction,
+} from "@/utils/booking/availability.server";
 import { resolveBookingParty } from "@/utils/booking/clientInfo";
 import {
   resolveBookingQuotation,
@@ -158,19 +163,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    try {
-      await assertSessionsAvailable(freelancer.userId, data.sessions, {
-        requireListedSlots: true,
-        applyTravelBuffers: true,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "One or more selected sessions are no longer available.";
-      return createResponse({ error: message }, 409);
-    }
-
     const accountRoles = getUserRoles(freelancer.user);
     const serviceError = await bookingServiceError({
       accountRoles,
@@ -214,7 +206,19 @@ export async function POST(req: NextRequest) {
       !isRequest &&
       paymentMethod === "manual_transfer";
 
-    const booking = await createBooking({
+    const travelPolicy = isRequest ? "warn" : "hide";
+    let scheduleWarnings: Awaited<ReturnType<typeof assertSessionsAvailable>> = [];
+    const booking = await withScheduleTransaction(async (mongoSession) => {
+      scheduleWarnings = await assertSessionsAvailable(
+        freelancer.userId,
+        sessions,
+        {
+          applyTravelBuffers: true,
+          travelPolicy,
+          mongoSession,
+        }
+      );
+      return createBooking({
       freelancerUsername: data.freelancerUsername.toLowerCase(),
       freelancerUserId: freelancer.userId,
       contact: data.contact,
@@ -231,6 +235,7 @@ export async function POST(req: NextRequest) {
       sessions,
       invoice,
       paymentOption,
+      ...(scheduleWarnings.length > 0 ? { scheduleWarnings } : {}),
       status: isRequest
         ? "requested"
         : data.intent === "booking"
@@ -244,6 +249,7 @@ export async function POST(req: NextRequest) {
               : {}),
           }
         : {}),
+    }, { session: mongoSession });
     });
 
     createdBookingId = booking._id.toString();
@@ -289,6 +295,9 @@ export async function POST(req: NextRequest) {
       201
     );
   } catch (error) {
+    if (error instanceof ScheduleRejectedError) {
+      return createResponse({ error: publicScheduleErrorMessage(error) }, 409);
+    }
     if (createdBookingId) {
       try {
         await markBookingPaymentFailed(createdBookingId);

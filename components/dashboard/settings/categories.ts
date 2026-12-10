@@ -62,8 +62,8 @@ export const SETTINGS_CATEGORY_META: Record<
     icon: IconSparkles,
   },
   "time-slots": {
-    label: "Time slots",
-    description: "Session windows clients can book.",
+    label: "Working hours",
+    description: "When clients can start a booking, and the travel gap.",
     icon: IconClock,
   },
   "travel-fee": {

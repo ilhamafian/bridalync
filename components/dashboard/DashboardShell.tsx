@@ -94,6 +94,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
   const [reviews, setReviews] = useState(data.profile.initialReviews);
   const [blockedDates, setBlockedDates] = useState(data.blocked.dates);
   const [blockedSlots, setBlockedSlots] = useState(data.blocked.slots);
+  const [timeBlocks, setTimeBlocks] = useState(data.blocked.timeBlocks ?? []);
   const [blockedTab, setBlockedTab] = useState<BlockedTab>("dates");
   const [hotDates, setHotDates] = useState(data.hotDates);
   const [bookingUntil, setBookingUntil] = useState(data.bookingUntil);
@@ -270,10 +271,12 @@ export function DashboardShell({ data }: { data: DashboardData }) {
         <BlockedPage
           dates={blockedDates}
           slots={blockedSlots}
+          timeBlocks={timeBlocks}
           tab={blockedTab}
           onTabChange={setBlockedTab}
           onDatesChange={setBlockedDates}
           onSlotsChange={setBlockedSlots}
+          onTimeBlocksChange={setTimeBlocks}
         />
       </Section>
 
@@ -289,12 +292,9 @@ export function DashboardShell({ data }: { data: DashboardData }) {
 
       <Section id="block-slots" active={active}>
         <BlockSlotsPage
-          timeSlots={data.bookings.timeSlots}
-          bookings={data.bookings.initialBookings}
-          blockedDates={blockedDates}
-          blockedSlots={blockedSlots}
-          onBlockedSlotsChange={(slots) => {
-            setBlockedSlots(slots);
+          timeBlocks={timeBlocks}
+          onTimeBlocksChange={(blocks) => {
+            setTimeBlocks(blocks);
             setBlockedTab("slots");
           }}
         />
@@ -348,6 +348,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
             booking={detailsBooking}
             competingRequests={competingRequests}
             bookedClashes={bookedClashes}
+            sameDayBookings={allBookings}
             appUrl={data.profile.appUrl}
             onBookingUpdated={handleBookingSaved}
             onBookingsDeclined={handleRequestsDeclined}

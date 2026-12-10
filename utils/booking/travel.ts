@@ -3,6 +3,7 @@ import { isSameDay } from "date-fns";
 import type { Address } from "@/schemas/addressSchema";
 import type { SessionForm } from "@/schemas/sessionSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
+import { parseClock } from "@/utils/booking/schedule";
 import { getSlotIndexRange } from "@/utils/booking/slots";
 
 export type TravelSessionInput = Pick<
@@ -24,10 +25,10 @@ function sortSessionsForTravel(
     const dateDiff = left.date.getTime() - right.date.getTime();
     if (dateDiff !== 0) return dateDiff;
 
-    return (
-      (getSlotIndexRange(left.time_slot, timeSlots)?.first ?? -1) -
-      (getSlotIndexRange(right.time_slot, timeSlots)?.first ?? -1)
-    );
+    const leftIndex = getSlotIndexRange(left.time_slot, timeSlots)?.first;
+    const rightIndex = getSlotIndexRange(right.time_slot, timeSlots)?.first;
+    if (leftIndex != null && rightIndex != null) return leftIndex - rightIndex;
+    return left.time_slot.startTime.localeCompare(right.time_slot.startTime);
   });
 }
 
@@ -48,9 +49,13 @@ function canShareTravelCharge(
   const previousRange = getSlotIndexRange(previous.time_slot, timeSlots);
   const currentRange = getSlotIndexRange(current.time_slot, timeSlots);
 
-  if (!previousRange || !currentRange) return false;
+  if (previousRange && currentRange) {
+    return currentRange.first === previousRange.last + 1;
+  }
 
-  return currentRange.first === previousRange.last + 1;
+  return (
+    parseClock(current.time_slot.startTime) === parseClock(previous.time_slot.endTime)
+  );
 }
 
 /** Sessions that share one round-trip travel charge. */

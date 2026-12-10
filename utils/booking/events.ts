@@ -18,7 +18,13 @@ export function getEventSessions(event: EventLike): PackageSession[] {
   }
   return [...event.sessions]
     .sort((a, b) => a.order - b.order)
-    .map((session, index) => ({ name: session.name, order: index }));
+    .map((session, index) => ({
+      name: session.name,
+      order: index,
+      ...(session.duration_minutes != null
+        ? { duration_minutes: session.duration_minutes }
+        : {}),
+    }));
 }
 
 export function getEventDayMode(event: EventLike): PackageDayMode {

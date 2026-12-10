@@ -11,6 +11,12 @@ import {
   isReceiptAwaitingReview,
 } from "@/utils/booking/clientEdits";
 import { quoteClientSchedule } from "@/utils/booking/clientSchedule.server";
+import {
+  assertSessionsAvailable,
+  publicScheduleErrorMessage,
+  ScheduleRejectedError,
+  withScheduleTransaction,
+} from "@/utils/booking/availability.server";
 import { toClientFacingBooking } from "@/utils/booking/publicClientBooking";
 import { getBookingById } from "@/utils/bookings";
 import { scheduleBookingCalendarSync } from "@/utils/google/syncBookingCalendar";
@@ -90,24 +96,33 @@ export async function POST(
       });
     }
 
-    await bookingModel.update(
-      id,
-      {
-        sessions: quote.sessions,
-        invoice: quote.invoice,
-        paymentOption: quote.paymentOption,
-        packageNames: quote.packageNames,
-        ...(quote.dayMode ? { dayMode: quote.dayMode } : {}),
-        ...(quote.storeCollected
-          ? {
-              collectedRm: quote.collectedRm,
-              platformFeeCollectedRm: quote.platformFeeCollectedRm,
-            }
-          : {}),
-        clientRescheduledAt: new Date(),
-      },
-      scheduleFieldsSchema
-    );
+    await withScheduleTransaction(async (mongoSession) => {
+      await assertSessionsAvailable(booking.freelancerUserId, quote.sessions, {
+        applyTravelBuffers: true,
+        excludeBookingId: id,
+        travelPolicy: "hide",
+        mongoSession,
+      });
+      await bookingModel.update(
+        id,
+        {
+          sessions: quote.sessions,
+          invoice: quote.invoice,
+          paymentOption: quote.paymentOption,
+          packageNames: quote.packageNames,
+          ...(quote.dayMode ? { dayMode: quote.dayMode } : {}),
+          ...(quote.storeCollected
+            ? {
+                collectedRm: quote.collectedRm,
+                platformFeeCollectedRm: quote.platformFeeCollectedRm,
+              }
+            : {}),
+          clientRescheduledAt: new Date(),
+        },
+        scheduleFieldsSchema,
+        { session: mongoSession }
+      );
+    });
     scheduleBookingCalendarSync(id);
 
     const updated = await getBookingById(id);
@@ -121,6 +136,9 @@ export async function POST(
 
     return createResponse(await toClientFacingBooking(updated));
   } catch (error) {
+    if (error instanceof ScheduleRejectedError) {
+      return createResponse({ error: publicScheduleErrorMessage(error) }, 409);
+    }
     if (error instanceof Error) {
       return createResponse({ error: error.message }, 400);
     }

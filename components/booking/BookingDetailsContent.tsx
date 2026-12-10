@@ -28,6 +28,10 @@ import {
 import { isCalendarImport } from "@/schemas/bookingSchema";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import { GOOGLE_IMPORT_CONTACT_EMAIL } from "@/utils/google/calendar";
+import {
+  describeSessionTravel,
+  type SessionTravelEstimate,
+} from "@/utils/booking/sessionTravel";
 import { isNavigableLocation } from "@/utils/maps";
 import { formatWalkInAddress } from "@/utils/session";
 import {
@@ -117,6 +121,26 @@ function formatSessionDate(value: string) {
   return format(date, "EEEE, d MMMM yyyy");
 }
 
+function SessionTravelNote({
+  status,
+  estimate,
+}: {
+  status?: "loading" | "ready" | "error";
+  estimate?: SessionTravelEstimate;
+}) {
+  if (!estimate || status !== "ready") return null;
+  const copy = describeSessionTravel(estimate);
+  if (!copy.summary && !copy.warning) return null;
+  return (
+    <div className="mt-1">
+      {copy.summary ? <p className="text-muted-foreground">{copy.summary}</p> : null}
+      {copy.warning ? (
+        <p className="mt-1 text-amber-700 dark:text-amber-400">{copy.warning}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -130,12 +154,18 @@ export function BookingDetailsSections({
   sectionClassName,
   sessionClassName = "rounded-lg border border-border/60 p-3",
   includePayment = true,
+  travel,
 }: {
   booking: SerializedBooking;
   sectionClassName?: string;
   sessionClassName?: string;
   /** False when the caller renders `BookingPaymentSection` elsewhere. */
   includePayment?: boolean;
+  /** Drive into each session. Only the request review passes this. */
+  travel?: {
+    status: "loading" | "ready" | "error";
+    sessions: SessionTravelEstimate[];
+  };
 }) {
   const phone = formatWhatsAppDisplay(
     booking.contact.country_code,
@@ -320,6 +350,10 @@ export function BookingDetailsSections({
                     </span>
                   </p>
                 ) : null}
+                <SessionTravelNote
+                  status={travel?.status}
+                  estimate={travel?.sessions[index]}
+                />
                 {session.location ? (
                   <p className="mt-1.5 flex items-start gap-1.5 text-muted-foreground">
                     <IconMapPin className="mt-0.5 size-4 shrink-0" />

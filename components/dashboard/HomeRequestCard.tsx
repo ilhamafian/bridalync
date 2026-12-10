@@ -130,6 +130,12 @@ export function HomeRequestCard({
           </span>
         </p>
       ) : null}
+      {booking.scheduleWarnings?.length ? (
+        <p className="pointer-events-none relative flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+          <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <span>Travel to this time may be tight.</span>
+        </p>
+      ) : null}
 
       <BookingRequestButtons
         className="relative mt-auto"

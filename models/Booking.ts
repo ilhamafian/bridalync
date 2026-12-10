@@ -1,4 +1,4 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import { ZodSchema } from "zod";
 
 import { ModelBase } from "@/models/ModelBase";
@@ -13,6 +13,15 @@ import type { RegionId } from "@/schemas/settingSchema";
 class BookingModel extends ModelBase<Booking> {
   protected collectionName = "bookings";
   protected schema: ZodSchema<Booking> = bookingSchema;
+
+  /** Saves the request-review drive so later opens skip the Routes API. */
+  async setTravelReview(id: string, review: NonNullable<Booking["travelReview"]>) {
+    const validated = bookingSchema.shape.travelReview.unwrap().parse(review);
+    const collection = await this.getCollection();
+    await collection.updateOne(this.buildIdFilter(id), {
+      $set: { travelReview: validated },
+    });
+  }
 
   /** Sets `region` on the sessions at the given indexes without rewriting the rest of each session. */
   async setSessionRegions(id: string, regionsByIndex: Map<number, RegionId | null>) {
@@ -73,7 +82,10 @@ export type CreateBookingInput = Omit<Booking, "_id" | "source"> & {
   source?: Booking["source"];
 };
 
-export async function createBooking(data: CreateBookingInput) {
+export async function createBooking(
+  data: CreateBookingInput,
+  options?: { session?: ClientSession }
+) {
   const source = data.source ?? "bridalync";
   const contact = isCalendarImport(source)
     ? data.contact
@@ -88,5 +100,5 @@ export async function createBooking(data: CreateBookingInput) {
     ...(isCalendarImport(source)
       ? { paymentChannel: "manual_transfer" as const }
       : {}),
-  } as Booking);
+  } as Booking, options);
 }

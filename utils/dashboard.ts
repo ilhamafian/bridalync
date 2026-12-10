@@ -8,6 +8,7 @@ export type ScheduleStatus = "upcoming" | "in_progress" | "completed";
 export type ScheduleLocation = {
   formattedAddress: string;
   displayName?: string;
+  addressComponents?: Address["addressComponents"];
   lat: number;
   lng: number;
   placeId: string;
@@ -16,6 +17,8 @@ export type ScheduleLocation = {
 
 export type ScheduleItem = {
   bookingId: string;
+  /** Index in `booking.sessions`, so travel estimates can be matched. */
+  sessionIndex: number;
   clientName: string;
   /** Headcount when more than one person shares the booking. */
   pax?: number;
@@ -127,6 +130,9 @@ function toScheduleLocation(
   return {
     formattedAddress: location.formattedAddress,
     ...(location.displayName ? { displayName: location.displayName } : {}),
+    ...(location.addressComponents
+      ? { addressComponents: location.addressComponents }
+      : {}),
     lat: location.location.lat,
     lng: location.location.lng,
     placeId: location.placeId,
@@ -200,14 +206,15 @@ export function flattenScheduleItems(
   for (const booking of bookings) {
     if (!isOnHomeSchedule(booking)) continue;
 
-    for (const session of booking.sessions) {
-      if (session.status === "cancelled") continue;
+    booking.sessions.forEach((session, sessionIndex) => {
+      if (session.status === "cancelled") return;
 
       const startsAt = combineDateAndTime(session.date, session.time_slot.startTime);
       const endsAt = combineDateAndTime(session.date, session.time_slot.endTime);
 
       items.push({
         bookingId: booking._id,
+        sessionIndex,
         clientName: booking.contact.name,
         ...(booking.pax && booking.pax > 1 ? { pax: booking.pax } : {}),
         packageName: booking.packageNames,
@@ -230,7 +237,7 @@ export function flattenScheduleItems(
         clientCountryCode: booking.contact.country_code,
         clientMobile: booking.contact.mobile,
       });
-    }
+    });
   }
 
   return items.sort((a, b) => a.startsAtMs - b.startsAtMs);

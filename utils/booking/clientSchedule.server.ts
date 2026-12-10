@@ -91,12 +91,6 @@ export async function quoteClientSchedule(
     }
   );
 
-  await assertSessionsAvailable(booking.freelancerUserId, sessions, {
-    requireListedSlots: !booking.customEvent,
-    applyTravelBuffers: true,
-    excludeBookingId: String(booking._id),
-  });
-
   const paymentOption = booking.paymentOption ?? "deposit";
   const input: BookingQuotationInput = {
     freelancerUsername: booking.freelancerUsername,
@@ -143,6 +137,12 @@ export async function quoteClientSchedule(
       feeOptions
     );
   }
+
+  await assertSessionsAvailable(booking.freelancerUserId, quoted.sessions, {
+    applyTravelBuffers: true,
+    excludeBookingId: String(booking._id),
+    travelPolicy: "hide",
+  });
 
   const collected = getCollectedRm(booking);
   const platformFeeCollected = getPlatformFeeCollectedRm(booking);

@@ -191,6 +191,14 @@ export function BookingRequestButtons({
                       </span>
                     </p>
                   ) : null}
+                  {booking.scheduleWarnings?.length ? (
+                    <p className="flex gap-1.5 text-amber-700 dark:text-amber-400">
+                      <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        Travel to this booking may be tight. Approving does not decline it.
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
               </AlertDialogDescription>
             </AlertDialogHeader>

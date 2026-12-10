@@ -84,6 +84,7 @@ export type PackageItem = {
   deposit_type?: DepositType;
   region_prices?: RegionPrices;
   sessions?: PackageSession[];
+  duration_minutes?: number;
   day_mode?: PackageDayMode;
   walk_in_mode?: PackageWalkInMode;
   /** Which role this event is for. Missing = the account's first role. */
@@ -107,6 +108,7 @@ export type StyleItem = {
     deposit: number;
     deposit_type?: DepositType;
     event_extra_price?: number;
+    duration_minutes?: number;
   }[];
 };
 

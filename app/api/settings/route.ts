@@ -28,6 +28,7 @@ function serializeSetting(setting: WithId<Setting>) {
     payment: setting.payment,
     invoice: setting.invoice,
     time_slots: setting.time_slots,
+    schedule: setting.schedule ?? null,
     morning_call: setting.morning_call ?? null,
     messages: setting.messages ?? {},
     show_add_on_prices: setting.show_add_on_prices ?? true,
@@ -85,6 +86,10 @@ function mergeSettingsUpdate(
 
   if (patch.time_slots !== undefined) {
     update.time_slots = patch.time_slots;
+  }
+
+  if (patch.schedule !== undefined) {
+    update.schedule = patch.schedule;
   }
 
   if (patch.morning_call !== undefined) {

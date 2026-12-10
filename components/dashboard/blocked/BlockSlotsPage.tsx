@@ -1,326 +1,236 @@
 "use client";
-import { GlassCard, SettingsList } from "@/components/dashboard/GlassCard";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { format } from "date-fns";
-import { IconClock } from "@tabler/icons-react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { BackButton } from "@/components/dashboard/BackButton";
-import { SummaryRow } from "@/components/dashboard/blocked/SummaryRow";
-import {
-  DashboardCalendar,
-  blockedDayClassName,
-  parseDateKey,
-} from "@/components/dashboard/DashboardCalendar";
-import { EmptyCard } from "@/components/dashboard/DashboardHome";
-import { SplitColumns } from "@/components/dashboard/SplitColumns";
-import { IconBadge, RowText, SettingsFeedback, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
+import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
+import { SettingsFeedback, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { cn } from "@/lib/utils";
-import type { TimeSlot } from "@/schemas/settingSchema";
-import {
-  SLOT_HOLDING_STATUSES,
-  timeRangesOverlap,
-  toDateKey,
-} from "@/utils/booking/availability";
-import type { SerializedBooking } from "@/utils/booking/serializeBooking";
-import type {
-  BlockedDateItem,
-  BlockedSlotItem,
-} from "@/utils/dashboardShell";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { Address } from "@/schemas/addressSchema";
+import { formatClock, klParts } from "@/utils/booking/schedule";
+import type { TimeBlockItem } from "@/utils/dashboardShell";
 
-const OCCUPYING_STATUSES = new Set<string>(SLOT_HOLDING_STATUSES);
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-type SlotState =
-  | { kind: "available" }
-  | { kind: "booked"; clientName: string }
-  | { kind: "blocked" };
-
-function slotKey(slot: TimeSlot) {
-  return `${slot.startTime}-${slot.endTime}`;
-}
-
-function formatSlot(slot: TimeSlot) {
-  return `${slot.startTime} – ${slot.endTime}`;
-}
-
-function startOfToday() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
+function fieldsFromBlock(block: TimeBlockItem | undefined) {
+  if (!block) {
+    return {
+      title: "",
+      type: "unavailable" as const,
+      date: "",
+      start: "09:00",
+      end: "10:00",
+      location: null as Address | null,
+      repeat: "none" as const,
+      weekdays: [] as number[],
+      until: "",
+    };
+  }
+  const start = klParts(new Date(block.start));
+  const end = klParts(new Date(block.end));
+  return {
+    title: block.title,
+    type: block.type,
+    date: start.dateKey,
+    start: formatClock(start.minutes),
+    end: formatClock(end.minutes),
+    location: block.location ?? null,
+    repeat: block.recurrence?.frequency ?? ("none" as const),
+    weekdays: block.recurrence?.weekdays ?? [],
+    until: block.recurrence?.until ?? "",
+  };
 }
 
 export function BlockSlotsPage({
-  timeSlots,
-  bookings,
-  blockedDates,
-  blockedSlots,
-  onBlockedSlotsChange,
+  timeBlocks,
+  onTimeBlocksChange,
 }: {
-  timeSlots: TimeSlot[];
-  bookings: SerializedBooking[];
-  blockedDates: BlockedDateItem[];
-  blockedSlots: BlockedSlotItem[];
-  onBlockedSlotsChange: (slots: BlockedSlotItem[]) => void;
+  timeBlocks: TimeBlockItem[];
+  onTimeBlocksChange: (blocks: TimeBlockItem[]) => void;
 }) {
   const router = useRouter();
-  const [date, setDate] = useState<Date | undefined>();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const editingId = useSearchParams().get("block");
+  const existing = useMemo(
+    () => timeBlocks.find((block) => block._id === editingId),
+    [editingId, timeBlocks]
+  );
+  const initial = useMemo(() => fieldsFromBlock(existing), [existing]);
+  const [title, setTitle] = useState(initial.title);
+  const [type, setType] = useState<"unavailable" | "travel">(initial.type);
+  const [date, setDate] = useState(initial.date);
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+  const [location, setLocation] = useState<Address | null>(initial.location);
+  const [repeat, setRepeat] = useState<"none" | "daily" | "weekly">(initial.repeat);
+  const [weekdays, setWeekdays] = useState<number[]>(initial.weekdays);
+  const [until, setUntil] = useState(initial.until);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const dateKey = date ? format(date, "yyyy-MM-dd") : null;
-  const blockedDays = useMemo(
-    () => blockedDates.map((item) => parseDateKey(item.date)),
-    [blockedDates]
-  );
+  useEffect(() => {
+    setTitle(initial.title);
+    setType(initial.type);
+    setDate(initial.date);
+    setStart(initial.start);
+    setEnd(initial.end);
+    setLocation(initial.location);
+    setRepeat(initial.repeat);
+    setWeekdays(initial.weekdays);
+    setUntil(initial.until);
+  }, [initial]);
 
-  const sortedSlots = useMemo(
-    () => [...timeSlots].sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [timeSlots]
-  );
-
-  const slotStates = useMemo(() => {
-    const states = new Map<string, SlotState>();
-    if (!dateKey) return states;
-
-    const daySessions = bookings
-      .filter((booking) => OCCUPYING_STATUSES.has(booking.status))
-      .flatMap((booking) =>
-        booking.sessions
-          .filter(
-            (session) =>
-              session.status !== "cancelled" &&
-              toDateKey(session.date) === dateKey
-          )
-          .map((session) => ({ clientName: booking.contact.name, session }))
-      );
-    const dayBlocked = blockedSlots.filter((slot) => slot.date === dateKey);
-
-    for (const slot of sortedSlots) {
-      const booked = daySessions.find(({ session }) =>
-        timeRangesOverlap(session.time_slot, slot)
-      );
-      if (booked) {
-        states.set(slotKey(slot), {
-          kind: "booked",
-          clientName: booked.clientName,
-        });
-      } else if (dayBlocked.some((blocked) => timeRangesOverlap(blocked, slot))) {
-        states.set(slotKey(slot), { kind: "blocked" });
-      } else {
-        states.set(slotKey(slot), { kind: "available" });
-      }
+  async function save() {
+    if (!title.trim() || !date || !start || !end) {
+      setError("Add a title, date, and times.");
+      return;
     }
-    return states;
-  }, [dateKey, bookings, blockedSlots, sortedSlots]);
-
-  const selectedSlots = sortedSlots.filter((slot) =>
-    selected.has(slotKey(slot))
-  );
-  const count = selectedSlots.length;
-
-  function toggleSlot(slot: TimeSlot, checked: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (checked) next.add(slotKey(slot));
-      else next.delete(slotKey(slot));
-      return next;
-    });
-    setError(null);
-  }
-
-  async function handleSubmit() {
-    if (!dateKey || count === 0) return;
-
     setSaving(true);
     setError(null);
-
-    try {
-      const response = await fetch("/api/blocked-slots", {
-        method: "PUT",
+    const body = {
+      title: title.trim(),
+      type,
+      start: new Date(`${date}T${start}:00+08:00`).toISOString(),
+      end: new Date(`${date}T${end}:00+08:00`).toISOString(),
+      ...(location ? { location } : {}),
+      ...(repeat === "none"
+        ? {}
+        : {
+            recurrence: {
+              frequency: repeat,
+              ...(repeat === "weekly" ? { weekdays } : {}),
+              ...(until ? { until } : {}),
+            },
+          }),
+    };
+    const response = await fetch(
+      editingId ? `/api/time-blocks/${editingId}` : "/api/time-blocks",
+      {
+        method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: dateKey,
-          slots: selectedSlots.map(({ startTime, endTime }) => ({
-            startTime,
-            endTime,
-          })),
-          blocked: true,
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        setError(
-          typeof data.error === "string"
-            ? data.error
-            : "Failed to block slots."
-        );
-        return;
+        body: JSON.stringify(body),
       }
-
-      const saved = (data.blocked_slots as BlockedSlotItem[] | undefined) ?? [];
-      onBlockedSlotsChange([
-        ...blockedSlots.filter((slot) => slot.date !== dateKey),
-        ...saved,
-      ]);
-      setDate(undefined);
-      setSelected(new Set());
-      router.replace("/dashboard/blocked", { scroll: false });
-    } catch {
-      setError("Something went wrong. Please try again.");
-    } finally {
-      setSaving(false);
+    );
+    setSaving(false);
+    if (!response.ok) {
+      setError("Could not save this block.");
+      return;
     }
+    const saved = (await response.json()) as { time_block?: TimeBlockItem };
+    if (saved.time_block) {
+      onTimeBlocksChange(
+        editingId
+          ? timeBlocks.map((block) =>
+              block._id === editingId ? saved.time_block! : block
+            )
+          : [...timeBlocks, saved.time_block]
+      );
+    }
+    router.replace("/dashboard/blocked");
   }
 
   return (
-    <div className="flex flex-col gap-4 px-4 md:px-8">
-      <BackButton fallbackHref="/dashboard/blocked" />
-
-      <div>
-        <h2 className="text-lg font-semibold">Block slots</h2>
-        <p className="text-sm text-muted-foreground">
-          Close specific time slots on a day without blocking the whole day
-        </p>
-      </div>
-
-      <SplitColumns
-        primary={
-          <SettingsSection title="Pick a date">
-            <GlassCard className={cn("overflow-hidden")}>
-              <DashboardCalendar
-                mode="single"
-                selected={date}
-                onSelect={(next) => {
-                  setDate(next);
-                  setSelected(new Set());
-                  setError(null);
-                }}
-                disabled={[{ before: startOfToday() }, ...blockedDays]}
-                modifiers={{ blocked: blockedDays }}
-                modifiersClassNames={{ blocked: blockedDayClassName }}
-              />
-              <p className="flex items-center gap-2 border-t border-white/50 px-4 py-3 text-xs text-muted-foreground dark:border-white/10">
-                <span className="size-2.5 rounded-full bg-destructive/40" />
-                Whole day already blocked
-              </p>
-            </GlassCard>
-          </SettingsSection>
-        }
-        secondary={
-          <>
-            <SettingsSection title="Slots">
-              {sortedSlots.length === 0 ? (
-                <EmptyCard>
-                  You have no time slots yet.{" "}
-                  <Link
-                    href="/dashboard/settings/time-slots"
-                    scroll={false}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    Set them up in Settings
-                  </Link>
-                </EmptyCard>
-              ) : !dateKey ? (
-                <EmptyCard>Pick a date to see its slots.</EmptyCard>
-              ) : (
-                <SettingsList >
-                  {sortedSlots.map((slot) => {
-                    const key = slotKey(slot);
-                    const state = slotStates.get(key) ?? { kind: "available" };
-                    const disabled = state.kind !== "available";
-                    const description =
-                      state.kind === "booked"
-                        ? `Booked · ${state.clientName}`
-                        : state.kind === "blocked"
-                          ? "Already blocked"
-                          : "Available";
-                    return (
-                      <label
-                        key={key}
-                        onMouseDown={(event) => {
-                          // A click focuses the checkbox, and the browser then
-                          // scrolls that control into view — back to the top.
-                          event.preventDefault();
-                        }}
-                        className={cn(
-                          settingsRowClassName,
-                          disabled
-                            ? "cursor-not-allowed opacity-60 hover:bg-transparent dark:hover:bg-transparent"
-                            : "cursor-pointer"
-                        )}
-                      >
-                        <IconBadge icon={IconClock} />
-                        <RowText
-                          title={formatSlot(slot)}
-                          description={description}
-                        />
-                        <Checkbox
-                          checked={
-                            state.kind === "blocked" || selected.has(key)
-                          }
-                          disabled={disabled}
-                          onCheckedChange={(checked) =>
-                            toggleSlot(slot, checked === true)
-                          }
-                          aria-label={`Block ${formatSlot(slot)}`}
-                        />
-                      </label>
-                    );
-                  })}
-                </SettingsList>
-              )}
-            </SettingsSection>
-
-            <SettingsSection title="Summary">
-              <SettingsList >
-                <SummaryRow
-                  label="Date"
-                  value={
-                    date ? format(date, "EEE, d MMM yyyy") : "None selected"
-                  }
-                />
-                <SummaryRow
-                  label={count === 1 ? "Slot" : "Slots"}
-                  value={
-                    count === 0 ? (
-                      "None selected"
-                    ) : (
-                      <span className="flex flex-col items-end gap-0.5">
-                        {selectedSlots.map((slot) => (
-                          <span key={slotKey(slot)} className="tabular-nums">
-                            {formatSlot(slot)}
-                          </span>
-                        ))}
-                      </span>
-                    )
-                  }
-                />
-              </SettingsList>
-            </SettingsSection>
-
-            <SettingsFeedback error={error} />
-            <Button
-              type="button"
-              size="lg"
-              className="min-h-11"
-              onClick={() => void handleSubmit()}
-              disabled={saving || !dateKey || count === 0}
+    <MapsProvider>
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
+        <div>
+          <BackButton />
+          <h2 className="text-lg font-semibold">
+            {editingId ? "Edit time block" : "Block time"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            A block keeps that time off the booking calendar. Times are Malaysia time.
+          </p>
+        </div>
+        <SettingsSection title="Details">
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1.5">
+              <Label>Title</Label>
+              <Input value={title} onChange={(event) => setTitle(event.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <Label>Type</Label>
+              <select
+                className="h-10 rounded-md border border-input bg-transparent px-3 text-sm"
+                value={type}
+                onChange={(event) =>
+                  setType(event.target.value as "unavailable" | "travel")
+                }
+              >
+                <option value="unavailable">Unavailable</option>
+                <option value="travel">Travel</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <Label>Date</Label>
+              <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1.5">
+                <Label>Start</Label>
+                <Input type="time" value={start} onChange={(event) => setStart(event.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <Label>End</Label>
+                <Input type="time" value={end} onChange={(event) => setEnd(event.target.value)} />
+              </label>
+            </div>
+          </div>
+        </SettingsSection>
+        <SettingsSection title="Place (optional)">
+          <LocationMapPicker value={location} onChange={setLocation} />
+        </SettingsSection>
+        <SettingsSection title="Repeat (optional)">
+          <div className="flex flex-col gap-3">
+            <select
+              className="h-10 rounded-md border border-input bg-transparent px-3 text-sm"
+              value={repeat}
+              onChange={(event) =>
+                setRepeat(event.target.value as "none" | "daily" | "weekly")
+              }
             >
-              {saving
-                ? "Blocking…"
-                : count > 1
-                  ? `Block ${count} slots`
-                  : "Block slots"}
-            </Button>
-          </>
-        }
-      />
-    </div>
+              <option value="none">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+            {repeat === "weekly" ? (
+              <div className="flex flex-wrap gap-2">
+                {WEEKDAYS.map((label, weekday) => {
+                  const on = weekdays.includes(weekday);
+                  return (
+                    <Button
+                      key={label}
+                      type="button"
+                      size="sm"
+                      variant={on ? "default" : "outline"}
+                      onClick={() =>
+                        setWeekdays((current) =>
+                          on
+                            ? current.filter((day) => day !== weekday)
+                            : [...current, weekday]
+                        )
+                      }
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {repeat !== "none" ? (
+              <label className="flex flex-col gap-1.5">
+                <Label>Repeat until</Label>
+                <Input type="date" value={until} onChange={(event) => setUntil(event.target.value)} />
+              </label>
+            ) : null}
+          </div>
+        </SettingsSection>
+        <SettingsFeedback error={error} />
+        <Button type="button" disabled={saving} onClick={() => void save()}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </MapsProvider>
   );
 }

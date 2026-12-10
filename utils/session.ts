@@ -34,6 +34,44 @@ function getVenueName(
   return name;
 }
 
+function componentByType(
+  components: Address["addressComponents"] | undefined,
+  type: string
+): string | null {
+  const value = components
+    ?.find((component) => component.types.includes(type))
+    ?.longText.trim();
+  return value || null;
+}
+
+/** City or area, for compact day-timeline rows ("Travel to Putrajaya"). */
+export function shortPlaceName(
+  location:
+    | Pick<Address, "formattedAddress" | "displayName" | "addressComponents">
+    | null
+    | undefined
+): string | null {
+  if (!location) return null;
+  const fromComponents =
+    componentByType(location.addressComponents, "locality") ??
+    componentByType(location.addressComponents, "postal_town") ??
+    componentByType(location.addressComponents, "sublocality_level_1") ??
+    componentByType(location.addressComponents, "administrative_area_level_2");
+  if (fromComponents) return fromComponents;
+  const venue = getVenueName(location);
+  if (venue && !venue.includes(",")) return venue;
+  const parts = location.formattedAddress
+    .split(",")
+    .map((part) => part.trim().replace(/^\d{5}\s+/, ""))
+    .filter(
+      (part) =>
+        part.length > 0 &&
+        !/^malaysia$/i.test(part) &&
+        !/^wilayah persekutuan/i.test(part)
+    );
+  return parts[parts.length - 2] ?? parts[parts.length - 1] ?? venue;
+}
+
 export function formatLocationAddress(
   location: Pick<Address, "formattedAddress" | "displayName">
 ): string {

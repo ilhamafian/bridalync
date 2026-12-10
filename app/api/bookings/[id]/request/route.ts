@@ -7,8 +7,10 @@ import { toIdString } from "@/schemas/objectId";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
-import { isSessionSlotTaken } from "@/utils/booking/availability";
-import { getOccupiedSlotsForFreelancer } from "@/utils/booking/availability.server";
+import {
+  assertSessionsAvailable,
+  ScheduleRejectedError,
+} from "@/utils/booking/availability.server";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
 import {
   approveBookingRequest,
@@ -78,19 +80,26 @@ export async function POST(
     const bufferRegions = settings?.travel.travel_buffer_regions;
 
     if (approve) {
-      const occupied = await getOccupiedSlotsForFreelancer(userId);
-      const taken = booking.sessions.some(
-        (session) =>
-          session.status !== "cancelled" && isSessionSlotTaken(session, occupied)
-      );
-      if (taken) {
-        return createResponse(
-          {
-            error:
-              "Another booking already has this slot. Decline this request instead.",
-          },
-          409
+      try {
+        await assertSessionsAvailable(
+          userId,
+          booking.sessions.filter((session) => session.status !== "cancelled"),
+          { travelPolicy: "warn", applyTravelBuffers: true }
         );
+      } catch (error) {
+        if (error instanceof ScheduleRejectedError) {
+          const taken =
+            error.reason === "overlap" || error.reason === "blocked_date";
+          return createResponse(
+            {
+              error: taken
+                ? "Another booking already has this time. Decline this request instead."
+                : error.message,
+            },
+            409
+          );
+        }
+        throw error;
       }
       if (bufferRegions?.length) {
         try {
