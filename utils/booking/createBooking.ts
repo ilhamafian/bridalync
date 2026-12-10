@@ -700,7 +700,7 @@ export async function resolveBookingQuotation(
       if (result?.ok) {
         regionTravel = { kind: "region", feeRm: result.priceRm };
       }
-    } else if (!legacy && event) {
+    } else if (travelPricing.kind === "region_per_event" && !legacy && event) {
       const result = getBookingRegionPrice(regions, event.region_prices);
       if (result && !result.ok) throw new Error(result.error);
       if (result?.ok) {
