@@ -379,6 +379,12 @@ export function SettingsManager({
   const [travelBufferMinutes, setTravelBufferMinutes] = useState(
     String(openingSchedule.travel_buffer_minutes)
   );
+  const [sessionDurationHours, setSessionDurationHours] = useState(() => {
+    const minutes = initialSettings.schedule?.session_duration_minutes ?? 120;
+    return Number((minutes / 60).toFixed(2)).toString();
+  });
+  const showWorkingHoursDuration =
+    savedRoles.length === 0 || savedRoles.some((role) => role !== "brideassistant");
   const [morningCallEnabled, setMorningCallEnabled] = useState(
     initialSettings.morning_call?.enabled ?? false
   );
@@ -861,6 +867,21 @@ export function SettingsManager({
       return;
     }
 
+    let sessionDurationMinutes: number | undefined =
+      settings.schedule?.session_duration_minutes;
+    if (showWorkingHoursDuration) {
+      const hours = Number(sessionDurationHours);
+      const minutes = Math.round(hours * 60);
+      if (!Number.isFinite(hours) || minutes < 15 || minutes > 12 * 60) {
+        setSectionError((current) => ({
+          ...current,
+          time_slots: "Enter a session duration between 0.25 and 12 hours.",
+        }));
+        return;
+      }
+      sessionDurationMinutes = minutes;
+    }
+
     const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
     if (morningCallEnabled) {
       if (!morningCallBeforeValue) {
@@ -885,6 +906,9 @@ export function SettingsManager({
         end,
         interval_minutes: DEFAULT_SCHEDULE_INTERVAL,
         travel_buffer_minutes: buffer,
+        ...(sessionDurationMinutes != null
+          ? { session_duration_minutes: sessionDurationMinutes }
+          : {}),
       },
       morning_call: {
         enabled: morningCallEnabled,
@@ -1377,8 +1401,8 @@ export function SettingsManager({
         <SettingsSection title="Working hours">
           <SettingsCard>
             <p className="text-xs text-muted-foreground">
-              Clients pick a start time inside these hours. The whole service
-              has to finish before the end of the day.
+              Clients pick a ready-by time inside these hours. Sessions must
+              finish in time for you to get back home by the end time.
             </p>
             <Field label="From">
               <TimeField
@@ -1399,6 +1423,26 @@ export function SettingsManager({
               />
             </Field>
           </SettingsCard>
+          {showWorkingHoursDuration ? (
+            <SettingsCard>
+              <Field label="Session duration (hours)">
+                <Input
+                  className={inputClassName}
+                  type="number"
+                  inputMode="decimal"
+                  min="0.25"
+                  max="12"
+                  step="0.5"
+                  value={sessionDurationHours}
+                  onChange={(event) => setSessionDurationHours(event.target.value)}
+                  placeholder="2"
+                />
+              </Field>
+              <p className="text-xs text-muted-foreground">
+                How long each session takes. Applied to every session.
+              </p>
+            </SettingsCard>
+          ) : null}
           <SettingsCard>
             <Field label="Travel gap (minutes)">
               <Input

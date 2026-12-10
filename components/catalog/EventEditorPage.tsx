@@ -187,6 +187,9 @@ export function EventEditorPage({
   const [eventRole, setEventRole] = useState<UserRole | null>(
     seed?.role ?? (roles.length === 1 ? roles[0]! : null)
   );
+  const effectiveRole = eventRole ?? (roles.length === 1 ? roles[0] : undefined);
+  const showDuration =
+    scheduling === "dynamic" && effectiveRole === "brideassistant";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -235,7 +238,7 @@ export function EventEditorPage({
 
     const duration = parseHoursToMinutes(form.duration);
     const durationValid = duration !== null;
-    if (scheduling === "dynamic" && !durationValid) {
+    if (showDuration && !durationValid) {
       setError("Enter a duration between 0.25 and 12 hours.");
       return;
     }
@@ -245,7 +248,7 @@ export function EventEditorPage({
       return parseHoursToMinutes(trimmed);
     });
     if (
-      scheduling === "dynamic" &&
+      showDuration &&
       sessionDurations.some((minutes) => minutes === null)
     ) {
       setError("Each session duration must be between 0.25 and 12 hours.");
@@ -269,7 +272,7 @@ export function EventEditorPage({
       region_prices: regionPrices,
       deposit,
       deposit_type: form.depositType,
-      ...((scheduling === "dynamic" || pkg?.duration_minutes != null) &&
+      ...((showDuration || pkg?.duration_minutes != null) &&
       durationValid
         ? { duration_minutes: duration }
         : {}),
@@ -378,7 +381,7 @@ export function EventEditorPage({
         }
       >
         <SettingsCard >
-          {scheduling === "dynamic" ? (
+          {showDuration ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="event-duration">Duration (hours)</Label>
             <Input
@@ -436,7 +439,7 @@ export function EventEditorPage({
                   }
                   aria-label={`Session ${index + 1} name`}
                 />
-                {scheduling === "dynamic" && form.sessions.length > 1 ? (
+                {showDuration && form.sessions.length > 1 ? (
                   <Input
                     className={cn(inputClassName, "sm:w-36")}
                     type="number"

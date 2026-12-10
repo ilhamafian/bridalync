@@ -301,17 +301,28 @@ export function resolveSchedule(input: {
   return { ...schedule, interval_minutes: DEFAULT_SCHEDULE_INTERVAL };
 }
 
-/** Style duration wins, then the named session, then the event, then the usual slot length. */
+/** Style duration wins, then (for bride assistant) session/event, then working-hours duration, then fallback. */
 export function resolveSessionDurationMinutes(input: {
   eventDuration?: number | null;
   sessionDuration?: number | null;
   styleDuration?: number | null;
+  scheduleDuration?: number | null;
+  /** True for Bride Assistant (per-event/session durations); false uses working-hours duration. */
+  useEventDuration?: boolean;
   fallbackMinutes: number;
 }): number {
+  if (input.useEventDuration === false) {
+    return (
+      input.styleDuration ??
+      input.scheduleDuration ??
+      input.fallbackMinutes
+    );
+  }
   return (
     input.styleDuration ??
     input.sessionDuration ??
     input.eventDuration ??
+    input.scheduleDuration ??
     input.fallbackMinutes
   );
 }
@@ -405,6 +416,8 @@ export type AssessStartInput = {
   ownSessions?: readonly BusyInterval[];
   /** Venue pin for this start. Travel is skipped until it is known. */
   locationKey?: string | null;
+  /** Stylist's home/base pin. When set, the session must finish in time to drive home by `schedule.end`. */
+  baseLocationKey?: string | null;
   travelBufferMinutes: number;
   travelPolicy: TravelPolicy;
   drive?: DriveLookup;
@@ -534,6 +547,26 @@ export function assessStart(input: AssessStartInput): StartAssessment {
 
   if (input.travelPolicy === "skip" || !input.locationKey) {
     return { available: true, warnings: [] };
+  }
+
+  if (
+    input.locationKey &&
+    input.baseLocationKey &&
+    input.locationKey !== input.baseLocationKey
+  ) {
+    const close = parseClock(input.schedule.end);
+    const homeResult = input.drive?.(
+      input.locationKey,
+      input.baseLocationKey,
+      toAbsolute(candidate).absEnd
+    ) ?? { status: "unknown" as const };
+    if (homeResult.status === "ok") {
+      if (candidate.endMin + homeResult.driveMinutes > close) {
+        return { available: false, reason: "outside_hours", warnings: [] };
+      }
+    } else if (input.travelPolicy === "hide") {
+      return { available: false, reason: "travel_unknown", warnings: [] };
+    }
   }
 
   const warnings = collectTravelWarnings(

@@ -2,6 +2,8 @@ import { AddOnModel } from "@/models/AddOn";
 import { hotDateModel } from "@/models/HotDate";
 import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
+import { UserModel } from "@/models/User";
+import { getUserRoles } from "@/schemas/roleSchema";
 import {
   MAX_BOOKING_PAX,
   OTHERS_EVENT_ID,
@@ -608,6 +610,11 @@ export async function resolveBookingQuotation(
   if (!legacy && scheduling === "dynamic") {
     const fallbackMinutes = usualSlotLengthMinutes(settings.time_slots);
     const namedSessions = event ? getEventSessions(event) : [];
+    const eventRole =
+      event?.role ??
+      getUserRoles((await new UserModel().findById(freelancerUserId)) ?? {})[0];
+    const useEventDuration = eventRole === "brideassistant";
+    const scheduleDuration = settings.schedule?.session_duration_minutes;
     sessions = sessions.map((session, index) => {
       const start = parseClock(session.time_slot.startTime);
       let end = parseClock(session.time_slot.endTime);
@@ -619,6 +626,8 @@ export async function resolveBookingQuotation(
             sessionDuration: namedSessions[index]?.duration_minutes,
             styleDuration: resolvedSessionStyles.get(session.client_key)
               ?.durationMinutes,
+            scheduleDuration,
+            useEventDuration,
             fallbackMinutes,
           });
       const clock = quotedSessionTimeSlot({

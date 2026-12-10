@@ -224,6 +224,8 @@ export const scheduleSettingSchema = z
     interval_minutes: scheduleIntervalSchema,
     /** Added to the drive between two locations. Missing on old settings = 30 when derived. */
     travel_buffer_minutes: z.number().int().min(0).max(24 * 60),
+    /** Default session length for non-bride-assistant roles. Missing = usual slot length / 120 min. */
+    session_duration_minutes: durationMinutesSchema.optional(),
   })
   .refine(({ start, end }) => start < end, {
     message: "End time must be after start time",

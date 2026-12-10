@@ -475,6 +475,7 @@ export async function assertSessionsAvailable(
     });
   });
 
+  const baseLocationKey = rememberPin(occupancy.pins, occupancy.baseLocation);
   const pairs = sessions.flatMap((session, index) => {
     const dateKey = toDateKey(session.date);
     const locationKey = locationKeyFromAddress(session.location);
@@ -490,7 +491,15 @@ export async function assertSessionsAvailable(
       (interval, otherIndex): interval is BusyInterval =>
         interval !== null && otherIndex !== index
     );
-    return neighborPairs(candidate, [...occupancy.busy, ...others]);
+    const legPairs = neighborPairs(candidate, [...occupancy.busy, ...others]);
+    if (baseLocationKey && locationKey !== baseLocationKey) {
+      legPairs.push({
+        fromKey: locationKey,
+        toKey: baseLocationKey,
+        departAbsoluteMin: toAbsolute(candidate).absEnd,
+      });
+    }
+    return legPairs;
   });
   const drive = await preloadDrives(
     pairs,
@@ -526,6 +535,7 @@ export async function assertSessionsAvailable(
       blockedDates: occupancy.blockedKeys,
       ownSessions,
       locationKey,
+      baseLocationKey,
       travelBufferMinutes: occupancy.bufferMinutes,
       travelPolicy: locationKey ? policy : "skip",
       drive,
@@ -586,6 +596,7 @@ export async function listSessionStarts(input: {
     travelPolicy: "skip",
   });
 
+  const baseLocationKey = rememberPin(occupancy.pins, occupancy.baseLocation);
   let drive: DriveLookup = () => ({ status: "unknown" });
   if (locationKey && input.travelPolicy !== "skip") {
     const candidates = baseOptions
@@ -599,9 +610,17 @@ export async function listSessionStarts(input: {
         )
       );
     drive = await preloadDrives(
-      candidates.flatMap((candidate) =>
-        neighborPairs(candidate, [...occupancy.busy, ...ownSessions])
-      ),
+      candidates.flatMap((candidate) => {
+        const pairs = neighborPairs(candidate, [...occupancy.busy, ...ownSessions]);
+        if (baseLocationKey && locationKey !== baseLocationKey) {
+          pairs.push({
+            fromKey: locationKey,
+            toKey: baseLocationKey,
+            departAbsoluteMin: toAbsolute(candidate).absEnd,
+          });
+        }
+        return pairs;
+      }),
       occupancy.pins,
       "traffic"
     );
@@ -620,6 +639,7 @@ export async function listSessionStarts(input: {
       blockedDates: occupancy.blockedKeys,
       ownSessions,
       locationKey,
+      baseLocationKey,
       travelBufferMinutes: occupancy.bufferMinutes,
       travelPolicy: input.travelPolicy,
       drive,

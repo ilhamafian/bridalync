@@ -16,6 +16,7 @@ import {
 } from "@/utils/booking/schedule";
 import { type TravelPolicy } from "@/utils/booking/schedule";
 import { listSessionStarts } from "@/utils/booking/schedule.server";
+import { getUserRoles } from "@/schemas/roleSchema";
 import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
 
@@ -71,10 +72,15 @@ export async function listEventStarts(
   const named = getEventSessions(event);
   const session = named[body.sessionOrder] ?? named[0];
   const fallback = usualSlotLengthMinutes(settings.time_slots);
+  const eventRole = event.role ?? getUserRoles(freelancer ?? {})[0];
+  const useEventDuration = eventRole === "brideassistant";
+  const scheduleDuration = settings.schedule?.session_duration_minutes;
   const durationMinutes = resolveSessionDurationMinutes({
     eventDuration: event.duration_minutes,
     sessionDuration: session?.duration_minutes,
     styleDuration: await variantDuration(body.styleId, userId),
+    scheduleDuration,
+    useEventDuration,
     fallbackMinutes: fallback,
   });
 
@@ -94,6 +100,8 @@ export async function listEventStarts(
         eventDuration: event.duration_minutes,
         sessionDuration: namedSession?.duration_minutes,
         styleDuration: await variantDuration(other.styleId, userId),
+        scheduleDuration,
+        useEventDuration,
         fallbackMinutes: fallback,
       });
       const startMinutes = other.readyBy
