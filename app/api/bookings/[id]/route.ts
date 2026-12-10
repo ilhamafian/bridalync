@@ -17,6 +17,7 @@ import {
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
 import { getUserRoles } from "@/schemas/roleSchema";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -327,6 +328,7 @@ export async function PATCH(
           existing.packageIds.length === packageIds.length &&
           existing.packageIds.every((id, index) => id === packageIds[index]);
 
+        const owner = await getSessionUser();
         const { invoice, packageNames, sessions: storedSessions, dayMode, paymentOption } =
           await resolveBookingQuotation(userId, quotationInput, {
             relaxPaymentDeadline: true,
@@ -336,6 +338,7 @@ export async function PATCH(
             platformFee: Boolean(existing.invoice.breakdown?.platformFeeRm),
             customEvent: data.customEvent,
             customAddOns: data.customAddOns ?? existing.customAddOns,
+            scheduling: getSchedulingMode(owner ?? {}),
           });
 
         const scheduleWarnings = await assertSessionsAvailable(userId, storedSessions, {

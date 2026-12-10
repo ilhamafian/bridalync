@@ -5,16 +5,25 @@ import { blockedDateModel } from "@/models/BlockedDate";
 import { blockedSlotModel } from "@/models/BlockedSlot";
 import { bookingModel } from "@/models/Booking";
 import { SettingModel } from "@/models/Setting";
+import { UserModel } from "@/models/User";
 import { timeBlockModel } from "@/models/TimeBlock";
 import type { Address } from "@/schemas/addressSchema";
 import type { Booking } from "@/schemas/bookingSchema";
 import type { TimeBlock } from "@/schemas/timeBlockSchema";
-import { SLOT_HOLDING_STATUSES, toDateKey } from "@/utils/booking/availability";
+import {
+  getOccupiedSlotsFromBookings,
+  isSessionSlotTaken,
+  SLOT_HOLDING_STATUSES,
+  toDateKey,
+} from "@/utils/booking/availability";
 import {
   getEffectiveBookingUntil,
   isPastBookingWindow,
 } from "@/utils/booking/bookingWindow";
-import { isDateBlocked } from "@/utils/booking/blockedDates";
+import {
+  buildBlockedDateSet,
+  isDateBlocked,
+} from "@/utils/booking/blockedDates";
 import { fetchDriveLeg } from "@/utils/booking/roadDistance.server";
 import {
   assessStart,
@@ -34,6 +43,8 @@ import {
   type TravelPolicy,
 } from "@/utils/booking/schedule";
 import type { SessionTravelEstimate } from "@/utils/booking/sessionTravel";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
+import { getSlotIndexRange } from "@/utils/booking/slots";
 import { getTravelBufferDateKeys } from "@/utils/booking/travelBuffer";
 import { formatDate } from "@/utils/utils";
 
@@ -352,11 +363,88 @@ async function loadOccupancy(
   };
 }
 
+/** Listed time slots: overlap with bookings, blocked slots, blocked dates, and travel days. */
+async function assertListedSlotsAvailable(
+  freelancerUserId: string,
+  sessions: ScheduleSessionInput[],
+  options?: {
+    requireListedSlots?: boolean;
+    applyTravelBuffers?: boolean;
+    excludeBookingId?: string;
+  }
+) {
+  const sessionDateKeys = sessions
+    .map((session) => toDateKey(session.date))
+    .filter(Boolean);
+  const [holdingBookings, blockedDocs, blockedSlotDocs, settings] =
+    await Promise.all([
+      bookingModel.find({
+        freelancerUserId,
+        status: { $in: SLOT_HOLDING_STATUSES },
+      }),
+      blockedDateModel.findByUserIdAndDates(freelancerUserId, sessionDateKeys),
+      blockedSlotModel.findByUserIdAndDates(freelancerUserId, sessionDateKeys),
+      new SettingModel().findSettingsByUserId(freelancerUserId),
+    ]);
+  const otherBookings = options?.excludeBookingId
+    ? holdingBookings.filter(
+        (booking) => String(booking._id) !== options.excludeBookingId
+      )
+    : holdingBookings;
+  const occupied = [
+    ...getOccupiedSlotsFromBookings(otherBookings),
+    ...blockedSlotDocs.map((slot) => ({
+      date: slot.date,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    })),
+  ];
+  const blockedKeys = buildBlockedDateSet(blockedDocs.map((doc) => doc.date));
+  const bufferKeys = options?.applyTravelBuffers
+    ? getTravelBufferDateKeys(
+        otherBookings,
+        settings?.travel.travel_buffer_regions
+      )
+    : new Set<string>();
+  const bookingUntil = getEffectiveBookingUntil(settings);
+
+  for (const session of sessions) {
+    if (
+      options?.requireListedSlots &&
+      !getSlotIndexRange(session.time_slot, settings?.time_slots ?? [])
+    ) {
+      throw new ScheduleRejectedError(
+        `${session.time_slot.startTime} – ${session.time_slot.endTime} isn't an available time slot.`
+      );
+    }
+    if (isPastBookingWindow(session.date, bookingUntil)) {
+      throw new ScheduleRejectedError(
+        `${formatDate(session.date)} is outside the open booking period.`
+      );
+    }
+    if (
+      isDateBlocked(session.date, blockedKeys) ||
+      bufferKeys.has(toDateKey(session.date))
+    ) {
+      throw new ScheduleRejectedError(
+        `${formatDate(session.date)} is blocked and unavailable for booking.`,
+        "blocked_date"
+      );
+    }
+    if (isSessionSlotTaken(session, occupied)) {
+      throw new ScheduleRejectedError(
+        `The ${session.time_slot.startTime} – ${session.time_slot.endTime} slot on ${formatDate(session.date)} is no longer available.`,
+        "overlap"
+      );
+    }
+  }
+}
+
 export async function assertSessionsAvailable(
   freelancerUserId: string,
   sessions: ScheduleSessionInput[],
   options?: {
-    /** Kept so existing callers still compile. Listed slots are no longer required. */
+    /** Slot accounts: the span must line up with listed time slots. Ignored for dynamic. */
     requireListedSlots?: boolean;
     applyTravelBuffers?: boolean;
     excludeBookingId?: string;
@@ -365,6 +453,11 @@ export async function assertSessionsAvailable(
     driveMode?: "traffic" | "static";
   }
 ): Promise<ScheduleWarning[]> {
+  const user = await new UserModel().findById(freelancerUserId);
+  if (getSchedulingMode(user ?? {}) !== "dynamic") {
+    await assertListedSlotsAvailable(freelancerUserId, sessions, options);
+    return [];
+  }
   const policy = options?.travelPolicy ?? "hide";
   const dateKeys = sessions.map((session) => toDateKey(session.date)).filter(Boolean);
   const occupancy = await loadOccupancy(freelancerUserId, dateKeys, options);

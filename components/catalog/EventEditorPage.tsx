@@ -24,6 +24,7 @@ import type {
   PackageWalkInMode,
 } from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import type { RegionId } from "@/schemas/settingSchema";
 import {
@@ -140,6 +141,7 @@ export function EventEditorPage({
   unservedRegions,
   styleTerms,
   roles = [],
+  scheduling = "slot",
   onSaved,
 }: {
   pkg: PackageItem | null;
@@ -158,6 +160,8 @@ export function EventEditorPage({
   styleTerms: StyleTerms;
   /** Account roles. Two roles require a choice on this event. */
   roles?: readonly UserRole[];
+  /** Duration is only used when clients book by ready-by time. */
+  scheduling?: SchedulingMode;
   onSaved: (saved: PackageItem) => void;
 }) {
   const seed = pkg ?? draft;
@@ -212,7 +216,9 @@ export function EventEditorPage({
     }
 
     const duration = Number(form.duration);
-    if (!Number.isInteger(duration) || duration < 15 || duration > 12 * 60) {
+    const durationValid =
+      Number.isInteger(duration) && duration >= 15 && duration <= 12 * 60;
+    if (scheduling === "dynamic" && !durationValid) {
       setError("Enter a duration between 15 and 720 minutes.");
       return;
     }
@@ -225,7 +231,10 @@ export function EventEditorPage({
       }
       return minutes;
     });
-    if (sessionDurations.some((minutes) => minutes === null)) {
+    if (
+      scheduling === "dynamic" &&
+      sessionDurations.some((minutes) => minutes === null)
+    ) {
       setError("Each session duration must be between 15 and 720 minutes.");
       return;
     }
@@ -247,11 +256,14 @@ export function EventEditorPage({
       region_prices: regionPrices,
       deposit,
       deposit_type: form.depositType,
-      duration_minutes: duration,
+      ...((scheduling === "dynamic" || pkg?.duration_minutes != null) &&
+      durationValid
+        ? { duration_minutes: duration }
+        : {}),
       sessions: sessionNames.map((sessionName, index) => ({
         name: sessionName,
         order: index,
-        ...(sessionDurations[index] != null
+        ...(typeof sessionDurations[index] === "number"
           ? { duration_minutes: sessionDurations[index] }
           : {}),
       })),
@@ -353,6 +365,7 @@ export function EventEditorPage({
         }
       >
         <SettingsCard >
+          {scheduling === "dynamic" ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="event-duration">Duration (minutes)</Label>
             <Input
@@ -375,6 +388,7 @@ export function EventEditorPage({
               duration. Travel time is separate.
             </p>
           </div>
+          ) : null}
           <SortableList
             items={form.sessions}
             getItemId={(session) => session.id}
@@ -408,7 +422,7 @@ export function EventEditorPage({
                   }
                   aria-label={`Session ${index + 1} name`}
                 />
-                {form.sessions.length > 1 ? (
+                {scheduling === "dynamic" && form.sessions.length > 1 ? (
                   <Input
                     className={cn(inputClassName, "sm:w-36")}
                     type="number"

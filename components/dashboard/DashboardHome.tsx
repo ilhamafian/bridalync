@@ -25,6 +25,7 @@ import {
 } from "@/components/dashboard/HomeRequestCard";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import type { ActivityItem } from "@/utils/activity";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import {
@@ -93,6 +94,7 @@ export function DashboardHome({
   upcoming,
   completed,
   activity,
+  scheduling = "slot",
   requests,
   pendingPayments,
   isActivityUnread,
@@ -100,6 +102,8 @@ export function DashboardHome({
   onBookingUpdated,
   onBookingsDeclined,
 }: DashboardHomeProps & {
+  /** Drive rows are only loaded for ready-by scheduling. */
+  scheduling?: SchedulingMode;
   /** Open booking requests (first 3) and the total; `null` or none hides the section. */
   requests: { items: HomeRequestItem[]; total: number } | null;
   /** Receipts waiting for review (first 3) and the total; `null` or none hides the section. */
@@ -116,7 +120,10 @@ export function DashboardHome({
     () => todaysSchedule.map((item) => item.bookingId),
     [todaysSchedule]
   );
-  const todayTravel = useBookingsTravel(todayBookingIds, showToday);
+  const todayTravel = useBookingsTravel(
+    todayBookingIds,
+    showToday && scheduling === "dynamic"
+  );
   const todayRows = useMemo(
     () => scheduleItemsToTimelineRows(todaysSchedule, todayTravel.byId),
     [todaysSchedule, todayTravel.byId]

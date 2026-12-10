@@ -29,6 +29,12 @@ export async function POST(
       applyTravelBuffers: true,
     });
     if (!result) return createResponse({ error: "Event not found" }, 404);
+    if ("unavailable" in result) {
+      return createResponse(
+        { error: "This stylist books by time slot." },
+        400
+      );
+    }
     return createResponse(result);
   } catch (error) {
     return handleError(error);

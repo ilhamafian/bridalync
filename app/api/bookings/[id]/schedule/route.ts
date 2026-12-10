@@ -98,6 +98,7 @@ export async function POST(
 
     await withScheduleTransaction(async (mongoSession) => {
       await assertSessionsAvailable(booking.freelancerUserId, quote.sessions, {
+        requireListedSlots: !booking.customEvent,
         applyTravelBuffers: true,
         excludeBookingId: id,
         travelPolicy: "hide",

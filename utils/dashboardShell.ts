@@ -17,6 +17,7 @@ import type { Address } from "@/schemas/addressSchema";
 import type { PublicHotDate } from "@/schemas/hotDateSchema";
 import type { DashboardReview } from "@/schemas/reviewSchema";
 import type { MorningCallSetting, TimeSlot } from "@/schemas/settingSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import type { NotificationReadState } from "@/utils/activity";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
@@ -77,6 +78,8 @@ export const NARROW_SECTIONS: readonly DashboardSection[] = [
 ];
 
 export type DashboardData = {
+  /** Ready-by scheduling, or listed time slots. Missing accounts are slots. */
+  scheduling: SchedulingMode;
   home: DashboardHomeProps;
   payments: PaymentsPageProps;
   bookings: {

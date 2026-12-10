@@ -1,3 +1,4 @@
+import { UserModel } from "@/models/User";
 import type { Booking, CreateBookingRequest, PersistedBooking } from "@/schemas/bookingSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
 import { assertSessionsAvailable } from "@/utils/booking/availability.server";
@@ -13,6 +14,7 @@ import {
   type BookingQuotationInput,
 } from "@/utils/booking/createBooking";
 import { roundSen, type BookingQuotationSummary } from "@/utils/booking/pricing";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 
 export type ScheduleSessionChange = {
   client_key: string;
@@ -106,6 +108,8 @@ export async function quoteClientSchedule(
     sessions,
     paymentOption,
   };
+  const freelancer = await new UserModel().findById(booking.freelancerUserId);
+  const scheduling = getSchedulingMode(freelancer ?? {});
   const feeOptions = {
     relaxPaymentDeadline: true,
     legacy: !booking.dayMode && !booking.customEvent,
@@ -114,6 +118,7 @@ export async function quoteClientSchedule(
     acceptCatalogPrice: true,
     customEvent: booking.customEvent ?? null,
     customAddOns: booking.customAddOns,
+    scheduling,
   };
 
   const discountRm = booking.invoice.breakdown?.discountRm ?? 0;
@@ -139,6 +144,7 @@ export async function quoteClientSchedule(
   }
 
   await assertSessionsAvailable(booking.freelancerUserId, quoted.sessions, {
+    requireListedSlots: !booking.customEvent,
     applyTravelBuffers: true,
     excludeBookingId: String(booking._id),
     travelPolicy: "hide",

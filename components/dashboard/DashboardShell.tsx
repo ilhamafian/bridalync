@@ -16,6 +16,7 @@ import {
   type BlockedTab,
 } from "@/components/dashboard/blocked/BlockedPage";
 import { BlockSlotsPage } from "@/components/dashboard/blocked/BlockSlotsPage";
+import { SlotBlockPage } from "@/components/dashboard/blocked/SlotBlockPage";
 import { BookingDetailsPage } from "@/components/dashboard/BookingDetailsPage";
 import { BookingFormPage } from "@/components/dashboard/BookingFormPage";
 import { BookingPeriodPage } from "@/components/dashboard/BookingPeriodPage";
@@ -244,6 +245,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       <Section id="home" active={active}>
         <DashboardHome
           {...data.home}
+          scheduling={data.scheduling}
           requests={homeRequests}
           pendingPayments={homePendingPayments}
           isActivityUnread={notifications.isUnread}
@@ -269,6 +271,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
 
       <Section id="blocked" active={active}>
         <BlockedPage
+          scheduling={data.scheduling}
           dates={blockedDates}
           slots={blockedSlots}
           timeBlocks={timeBlocks}
@@ -291,13 +294,26 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       </Section>
 
       <Section id="block-slots" active={active}>
-        <BlockSlotsPage
-          timeBlocks={timeBlocks}
-          onTimeBlocksChange={(blocks) => {
-            setTimeBlocks(blocks);
-            setBlockedTab("slots");
-          }}
-        />
+        {data.scheduling === "dynamic" ? (
+          <BlockSlotsPage
+            timeBlocks={timeBlocks}
+            onTimeBlocksChange={(blocks) => {
+              setTimeBlocks(blocks);
+              setBlockedTab("slots");
+            }}
+          />
+        ) : (
+          <SlotBlockPage
+            timeSlots={data.bookings.timeSlots}
+            bookings={allBookings}
+            blockedDates={blockedDates}
+            blockedSlots={blockedSlots}
+            onBlockedSlotsChange={(slots) => {
+              setBlockedSlots(slots);
+              setBlockedTab("slots");
+            }}
+          />
+        )}
       </Section>
 
       <Section id="hot-dates" active={active}>
@@ -367,6 +383,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
               addOns: data.bookings.addOns,
               chargeBy: data.bookings.chargeBy,
               timeSlots: data.bookings.timeSlots,
+              scheduling: data.scheduling,
               morningCall: data.bookings.morningCall,
               travel: data.bookings.travel,
               baseLocation: data.bookings.baseLocation,
@@ -396,6 +413,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       <Section id="settings-category" active={active}>
         <SettingsCategoryPage
           category={settingsCategory}
+          scheduling={data.scheduling}
           settings={data.settings}
           packages={data.packages}
           email={data.profile.initialProfile.email}

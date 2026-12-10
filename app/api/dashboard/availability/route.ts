@@ -25,6 +25,9 @@ export async function POST(req: NextRequest) {
       applyTravelBuffers: false,
     });
     if (!result) return createResponse({ error: "Event not found" }, 404);
+    if ("unavailable" in result) {
+      return createResponse({ error: "This account books by time slot." }, 400);
+    }
     return createResponse(result);
   } catch (error) {
     return handleError(error);

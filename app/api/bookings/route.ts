@@ -21,6 +21,7 @@ import {
 import { requiresEventStyleChoice } from "@/utils/booking/styleExtras";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
 import { getUserRoles, matchesServiceRole } from "@/schemas/roleSchema";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { getBookingById, markBookingPaymentFailed } from "@/utils/bookings";
 import { prepareFileForUpload } from "@/utils/image/upload";
@@ -198,6 +199,7 @@ export async function POST(req: NextRequest) {
         {
           enforceServiceArea: true,
           requireSessionStyle,
+          scheduling: getSchedulingMode(freelancer.user),
         }
       );
 
@@ -213,6 +215,7 @@ export async function POST(req: NextRequest) {
         freelancer.userId,
         sessions,
         {
+          requireListedSlots: true,
           applyTravelBuffers: true,
           travelPolicy,
           mongoSession,

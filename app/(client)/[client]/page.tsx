@@ -129,6 +129,7 @@ import type {
   RegionPrices,
   TimeSlot,
 } from "@/schemas/settingSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import {
   useOutOfStateVenues,
   useRegionQuote,
@@ -796,12 +797,17 @@ export default function ClientPage() {
   const [readyByOpen, setReadyByOpen] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   const [readyBy, setReadyBy] = useState("");
+  const [scheduling, setScheduling] = useState<SchedulingMode>("slot");
+  const [pickedSlot, setPickedSlot] = useState<TimeSlot | null>(null);
+  const slotMode = scheduling !== "dynamic";
   const chosenReadyBy = readyByOptions.find(
     (option) => option.available && option.time === readyBy
   );
-  const selectedTimeSlot = chosenReadyBy
-    ? { startTime: chosenReadyBy.startTime, endTime: chosenReadyBy.time }
-    : null;
+  const selectedTimeSlot = slotMode
+    ? pickedSlot
+    : chosenReadyBy
+      ? { startTime: chosenReadyBy.startTime, endTime: chosenReadyBy.time }
+      : null;
   const [contact, setContact] = useState<Client>(EMPTY_CONTACT);
   const [pax, setPax] = useState(1);
   const [party, setParty] = useState<
@@ -1078,6 +1084,10 @@ export default function ClientPage() {
 
   const timeSlots = useMemo(() => settings?.time_slots ?? [], [settings]);
 
+  const isDateFullyBooked = (date: Date) =>
+    timeSlots.length > 0 &&
+    timeSlots.every((slot) => isSlotTaken(date, slot, bookedSlots, sessions));
+
   const blockedDateKeys = useMemo(
     () => buildBlockedDateSet(blockedDates),
     [blockedDates]
@@ -1098,7 +1108,13 @@ export default function ClientPage() {
   }, [bookingUntil]);
 
   const selectedDateKey = selectedDate ? toDateKey(selectedDate) : null;
-  const selectionTaken = readyByLoading || !chosenReadyBy;
+  const isSlotSelected = (slot: TimeSlot) =>
+    selectedTimeSlot !== null && timeSlotsMatch(selectedTimeSlot, slot);
+  const selectionTaken = slotMode
+    ? !selectedDate ||
+      !selectedTimeSlot ||
+      isSlotTaken(selectedDate, selectedTimeSlot, bookedSlots, sessions)
+    : readyByLoading || !chosenReadyBy;
 
   const offeredStyles = useMemo(
     () =>
@@ -1678,6 +1694,7 @@ export default function ClientPage() {
     booked_slots?: PublicBookedSlot[];
     hot_dates?: HotDateLookup[];
     blocked_dates?: string[];
+    scheduling?: SchedulingMode;
   }) {
     const fetchedPackages = data.packages ?? [];
     const packageOptions = toPackageOptions(fetchedPackages);
@@ -1688,6 +1705,7 @@ export default function ClientPage() {
     setBookedSlots(data.booked_slots ?? []);
     setHotDates(data.hot_dates ?? []);
     setBlockedDates(data.blocked_dates ?? []);
+    setScheduling(data.scheduling === "dynamic" ? "dynamic" : "slot");
     const taggedRoles = new Set(
       fetchedPackages
         .map((pkg) => pkg.role)
@@ -1742,6 +1760,7 @@ export default function ClientPage() {
     );
     setSelectedDate(undefined);
     setReadyBy("");
+    setPickedSlot(null);
     setDraftLocation(null);
     setDraftWalkIn(false);
     setSameLocationForAll(true);
@@ -1782,6 +1801,7 @@ export default function ClientPage() {
   }, [draftVenueKey]);
 
   useEffect(() => {
+    if (slotMode) return;
     if (
       step !== "datetime" ||
       !selectedDateKey ||
@@ -1864,6 +1884,7 @@ export default function ClientPage() {
     draftLocation,
     unservedCheck.status,
     unservedRegion,
+    slotMode,
   ]);
 
   useEffect(() => {
@@ -2234,6 +2255,22 @@ export default function ClientPage() {
   }
 
   async function confirmChosenStarts(scheduled: SessionForm[] = sessions) {
+    if (slotMode) {
+      const clash = scheduled.some((session) =>
+        isSlotTaken(
+          session.date,
+          session.time_slot,
+          bookedSlots,
+          scheduled.filter((other) => other.client_key !== session.client_key)
+        )
+      );
+      if (clash) {
+        setScheduleNotice("That time is no longer available. Choose another time.");
+        setStep("datetime");
+        return false;
+      }
+      return true;
+    }
     if (!selectedPackageId) return true;
     for (const session of scheduled) {
       const dateKey = toDateKey(session.date);
@@ -2876,9 +2913,11 @@ export default function ClientPage() {
                         onSelect={(date) => {
                           setSelectedDate(date);
                           setReadyBy("");
+                          setPickedSlot(null);
                         }}
                         disabled={[
                           { before: new Date() },
+                          (date) => slotMode && isDateFullyBooked(date),
                           (date) => isDateBlocked(date, blockedDateKeys),
                           (date) => isPastBookingWindow(date, bookingUntil),
                           (date) =>
@@ -2950,6 +2989,72 @@ export default function ClientPage() {
                     </CardFooter>
                     {draftLocationSet ? (
                       <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
+                        {slotMode ? (
+                          <>
+                            <p className="text-sm font-medium text-foreground">
+                              {t.availableSlots}
+                            </p>
+                            <div className="grid grid-cols-2 gap-3">
+                              {timeSlots.map((slot) => {
+                                const slotTaken = isSlotTaken(
+                                  selectedDate,
+                                  slot,
+                                  bookedSlots,
+                                  sessions
+                                );
+                                const selected = isSlotSelected(slot);
+                                return (
+                                  <Button
+                                    key={`${slot.startTime}-${slot.endTime}`}
+                                    type="button"
+                                    variant={selected ? "default" : "outline"}
+                                    size="lg"
+                                    aria-pressed={selected}
+                                    disabled={!selectedDate || slotTaken}
+                                    className={cn(
+                                      "h-8 w-full",
+                                      selected &&
+                                        "bg-rose-800 text-white hover:bg-rose-800/90 hover:text-white",
+                                      slotTaken && "opacity-50"
+                                    )}
+                                    onClick={() => {
+                                      setPickedSlot(selected ? null : slot);
+                                      if (!selected) setReadyBy("");
+                                    }}
+                                  >
+                                    {formatTimeSlot(slot)}
+                                  </Button>
+                                );
+                              })}
+                            </div>
+                            {selectedDateKey &&
+                            timeSlots.every((slot) =>
+                              isSlotTaken(selectedDate, slot, bookedSlots, sessions)
+                            ) ? (
+                              <p className="text-sm text-muted-foreground">
+                                {t.allSlotsBooked}
+                              </p>
+                            ) : null}
+                            {selectedTimeSlot ? (
+                              <div className="flex flex-col gap-1.5 pt-1">
+                                <Label htmlFor="ready-by" className="text-sm font-medium">
+                                  {t.readyByLabel}
+                                </Label>
+                                <Input
+                                  id="ready-by"
+                                  type="time"
+                                  value={readyBy}
+                                  onChange={(event) => setReadyBy(event.target.value)}
+                                  className="bg-white/50 dark:bg-white/10"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                  {t.readyByHelper}
+                                </p>
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                        <>
                         <div className="flex flex-col gap-1.5">
                           <Label className="text-sm font-medium">{t.readyByLabel}</Label>
                           <Popover open={readyByOpen} onOpenChange={setReadyByOpen}>
@@ -3017,6 +3122,8 @@ export default function ClientPage() {
                         readyByOptions.every((option) => !option.available) ? (
                           <p className="text-sm text-muted-foreground">{t.allSlotsBooked}</p>
                         ) : null}
+                        </>
+                        )}
                         {scheduleNotice ? (
                           <p className="text-sm text-destructive">{scheduleNotice}</p>
                         ) : null}

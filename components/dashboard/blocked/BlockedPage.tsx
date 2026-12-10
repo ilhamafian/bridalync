@@ -13,6 +13,7 @@ import {
 
 import { BackButton } from "@/components/dashboard/BackButton";
 import { formatClock, klParts } from "@/utils/booking/schedule";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import type { TimeBlockItem } from "@/utils/dashboardShell";
 import { parseDateKey } from "@/components/dashboard/DashboardCalendar";
 import { EmptyCard } from "@/components/dashboard/DashboardHome";
@@ -254,7 +255,7 @@ function TimeBlockList({
   );
 }
 
-function BlockMenu() {
+function BlockMenu({ scheduling }: { scheduling: SchedulingMode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -273,7 +274,7 @@ function BlockMenu() {
         <DropdownMenuItem asChild>
           <Link href="/dashboard/blocked/slots/new" scroll={false}>
             <IconClockOff />
-            Block time
+            {scheduling === "dynamic" ? "Block time" : "Block slots"}
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -284,6 +285,7 @@ function BlockMenu() {
 export type BlockedTab = "dates" | "slots";
 
 export function BlockedPage({
+  scheduling = "slot",
   dates,
   slots,
   timeBlocks,
@@ -293,6 +295,7 @@ export function BlockedPage({
   onSlotsChange,
   onTimeBlocksChange,
 }: {
+  scheduling?: SchedulingMode;
   dates: BlockedDateItem[];
   slots: BlockedSlotItem[];
   timeBlocks: TimeBlockItem[];
@@ -433,7 +436,7 @@ export function BlockedPage({
             Days and times clients can&apos;t book
           </p>
         </div>
-        <BlockMenu />
+        <BlockMenu scheduling={scheduling} />
       </div>
 
       <SettingsFeedback error={error} success={success} />
@@ -468,12 +471,16 @@ export function BlockedPage({
           />
         </TabsContent>
         <TabsContent value="slots" className="flex flex-col gap-3">
-          <TimeBlockList
-            blocks={timeBlocks}
-            busyKey={busyKey}
-            onDelete={(block) => void handleDeleteBlock(block)}
-          />
-          {visibleSlots.length > 0 || timeBlocks.length === 0 ? (
+          {scheduling === "dynamic" ? (
+            <TimeBlockList
+              blocks={timeBlocks}
+              busyKey={busyKey}
+              onDelete={(block) => void handleDeleteBlock(block)}
+            />
+          ) : null}
+          {scheduling !== "dynamic" ||
+          visibleSlots.length > 0 ||
+          timeBlocks.length === 0 ? (
             <BlockedSlotsList
               slots={visibleSlots}
               filtered={filtered}

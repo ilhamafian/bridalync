@@ -59,13 +59,15 @@ import {
 } from "@/utils/booking/events";
 import { resolveSessionDistancesKm } from "@/utils/booking/roadDistance.server";
 import {
-  clockFromDuration,
-  formatClock,
   parseClock,
   resolveSessionDurationMinutes,
   usualSlotLengthMinutes,
 } from "@/utils/booking/schedule";
 import { countSessionSlots } from "@/utils/booking/slots";
+import {
+  quotedSessionTimeSlot,
+  type SchedulingMode,
+} from "@/utils/booking/schedulingMode";
 import { getDistanceRates } from "@/utils/booking/travel";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
 import { getStyleExtraRm, styleExtraLabel } from "@/utils/booking/styleExtras";
@@ -336,6 +338,11 @@ export async function resolveBookingQuotation(
     platformFee?: boolean;
     /** Reject venues in states the stylist doesn't serve (client bookings only). */
     enforceServiceArea?: boolean;
+    /**
+     * Ready-by scheduling rewrites the session span. Missing means listed slots,
+     * so a caller that forgets the account mode does not move the time.
+     */
+    scheduling?: SchedulingMode;
     /** Charging by event: every session needs a style/look (client bookings when one is offered). */
     requireSessionStyle?: boolean;
     /** One-off event that isn't in the catalog. Skips the package lookup and uses this price. */
@@ -358,6 +365,7 @@ export async function resolveBookingQuotation(
   paymentOption: "deposit" | "full";
 }> {
   const legacy = options?.legacy === true;
+  const scheduling = options?.scheduling === "dynamic" ? "dynamic" : "slot";
   const customEvent = options?.customEvent ?? null;
   if (!legacy && !customEvent && input.packageIds.length !== 1) {
     throw new Error("Choose one event per booking.");
@@ -597,7 +605,7 @@ export async function resolveBookingQuotation(
     }
   }
 
-  if (!legacy) {
+  if (!legacy && scheduling === "dynamic") {
     const fallbackMinutes = usualSlotLengthMinutes(settings.time_slots);
     const namedSessions = event ? getEventSessions(event) : [];
     sessions = sessions.map((session, index) => {
@@ -613,19 +621,19 @@ export async function resolveBookingQuotation(
               ?.durationMinutes,
             fallbackMinutes,
           });
-      const readyByMinutes = session.ready_by
-        ? parseClock(session.ready_by)
-        : null;
-      const startFromReadyBy =
-        readyByMinutes != null ? readyByMinutes - minutes : null;
-      const clock =
-        startFromReadyBy != null && startFromReadyBy >= 0
-          ? clockFromDuration(formatClock(startFromReadyBy), minutes)
-          : clockFromDuration(session.time_slot.startTime, minutes);
+      const clock = quotedSessionTimeSlot({
+        scheduling,
+        legacy,
+        startTime: session.time_slot.startTime,
+        endTime: session.time_slot.endTime,
+        readyBy: session.ready_by,
+        minutes,
+      });
+      if (!clock) return session;
       return {
         ...session,
         duration_minutes: minutes,
-        ...(clock.ends_next_day ? { ends_next_day: true } : {}),
+        ...(clock.endsNextDay ? { ends_next_day: true } : {}),
         time_slot: { startTime: clock.startTime, endTime: clock.endTime },
       };
     });

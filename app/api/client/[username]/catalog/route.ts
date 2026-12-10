@@ -5,6 +5,7 @@ import { toIdString } from "@/schemas/objectId";
 import { getUserRoles } from "@/schemas/roleSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { loadPublicBookingCatalog } from "@/utils/booking/publicCatalog.server";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 
 export async function GET(
   request: NextRequest,
@@ -24,7 +25,8 @@ export async function GET(
       toIdString(user._id),
       user.role,
       request.nextUrl.searchParams.get("excludeBooking"),
-      getUserRoles(user)
+      getUserRoles(user),
+      getSchedulingMode(user)
     );
     if (!catalog) {
       return createResponse({ error: "Settings not found" }, 404);

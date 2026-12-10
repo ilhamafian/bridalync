@@ -20,6 +20,7 @@ import { PwaSettingsCard } from "@/components/PwaSettingsCard";
 import { SettingsManager } from "@/components/SettingsManager";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/schemas/roleSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import { getTravelPricing, getUnservedRegions } from "@/utils/booking/regions";
 import { getCatalogEditorTarget } from "@/utils/dashboardShell";
 import type {
@@ -34,6 +35,7 @@ import type {
  */
 export function SettingsCategoryPage({
   category,
+  scheduling = "slot",
   settings,
   packages,
   email,
@@ -41,6 +43,7 @@ export function SettingsCategoryPage({
   roles,
 }: {
   category: SettingsCategory | null;
+  scheduling?: SchedulingMode;
   settings: DashboardData["settings"];
   packages: DashboardData["packages"];
   email: string;
@@ -60,6 +63,14 @@ export function SettingsCategoryPage({
   const meta = category
     ? getSettingsCategoryMeta(category, styleTerms, roles ?? accountRoles)
     : null;
+  const heading =
+    meta && category === "time-slots" && scheduling !== "dynamic"
+      ? {
+          ...meta,
+          label: "Time slots",
+          description: "The times clients can book, and the morning call charge.",
+        }
+      : meta;
   const isPackages = category === "events";
   const isCatalogEditor = getCatalogEditorTarget(usePathname()) !== null;
 
@@ -76,13 +87,13 @@ export function SettingsCategoryPage({
               <BackButton fallbackHref="/dashboard/settings" />
             </div>
           )}
-          {meta && !isPackages ? (
+          {heading && !isPackages ? (
             <section>
               <h2 className="text-xl font-semibold tracking-tight md:text-2xl">
-                {meta.label}
+                {heading.label}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {meta.description}
+                {heading.description}
               </p>
             </section>
           ) : null}
@@ -102,6 +113,7 @@ export function SettingsCategoryPage({
             unservedRegions={unservedRegions}
             styleTerms={styleTerms}
             roles={roles ?? accountRoles}
+            scheduling={scheduling}
           />
         </div>
 
@@ -118,6 +130,7 @@ export function SettingsCategoryPage({
               onChargeByChange={setChargeBy}
               onTravelChange={setTravel}
               onPaymentMethodChange={setPaymentMethod}
+              scheduling={scheduling}
             />
             {category === "google-calendar" ? <CalendarSyncSettings /> : null}
           </Suspense>

@@ -37,6 +37,7 @@ import type { PublicBooking } from "@/schemas/bookingSchema";
 import type { ClientInfoSetting } from "@/schemas/clientInfoSchema";
 import type { Client } from "@/schemas/clientSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import { clockFromDuration } from "@/utils/booking/schedule";
 import {
   buildBlockedDateSet,
@@ -77,6 +78,7 @@ type SessionDraft = {
 };
 
 type ClientContext = {
+  scheduling?: SchedulingMode;
   settings?: {
     time_slots?: TimeSlot[];
     booking_until?: string;
@@ -206,11 +208,13 @@ export function ClientBookingManage({
   }, [booking._id, dateOpen, detailsOpen, t.couldNotLoadBooking, username]);
 
   const clientInfo = context?.settings?.client_info;
+  const slotMode = context?.scheduling !== "dynamic";
+  const listedSlots = slotMode ? (context?.settings?.time_slots ?? []) : [];
   const [openStarts, setOpenStarts] = useState<Record<number, string[]>>({});
   const [startDurations, setStartDurations] = useState<Record<number, number>>({});
 
   useEffect(() => {
-    if (!dateOpen || customEvent) return;
+    if (!dateOpen || customEvent || slotMode) return;
     const eventId = booking.packageIds[0];
     if (!eventId) return;
     let cancelled = false;
@@ -278,7 +282,7 @@ export function ClientBookingManage({
     return () => {
       cancelled = true;
     };
-  }, [booking, customEvent, dateOpen, drafts, username]);
+  }, [booking, customEvent, dateOpen, drafts, slotMode, username]);
   const blockedKeys = useMemo(
     () => buildBlockedDateSet(context?.blocked_dates ?? []),
     [context?.blocked_dates]
@@ -664,7 +668,7 @@ export function ClientBookingManage({
                 endMonth={endMonth}
                 disabled={(date) =>
                   isDateUnavailable(date, {
-                    timeSlots: [],
+                    timeSlots: listedSlots,
                     booked: context?.booked_slots ?? [],
                     blockedKeys,
                     bookingUntil,
@@ -688,7 +692,7 @@ export function ClientBookingManage({
                       endMonth={endMonth}
                       disabled={(date) =>
                         isDateUnavailable(date, {
-                          timeSlots: [],
+                          timeSlots: listedSlots,
                           booked: context?.booked_slots ?? [],
                           blockedKeys,
                           bookingUntil,
@@ -736,6 +740,41 @@ export function ClientBookingManage({
                           className={timeInputClassName}
                         />
                       </label>
+                    </div>
+                  ) : slotMode ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      {listedSlots.map((slot) => {
+                        const taken =
+                          Boolean(session.date) &&
+                          isSlotTaken(session.date, slot, context?.booked_slots ?? [], 
+                            others.flatMap((item) =>
+                              item.date && item.slot
+                                ? [{ date: item.date, time_slot: item.slot }]
+                                : []
+                            )
+                          );
+                        const selected =
+                          session.slot?.startTime === slot.startTime &&
+                          session.slot?.endTime === slot.endTime;
+                        return (
+                          <Button
+                            key={`${slot.startTime}-${slot.endTime}`}
+                            type="button"
+                            variant={selected ? "default" : "outline"}
+                            disabled={!session.date || taken}
+                            className={cn(
+                              "h-8",
+                              selected &&
+                                "bg-rose-800 text-white hover:bg-rose-800/90"
+                            )}
+                            onClick={() =>
+                              setSessionSlot(index, selected ? null : slot)
+                            }
+                          >
+                            {slot.startTime} – {slot.endTime}
+                          </Button>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">

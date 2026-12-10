@@ -59,6 +59,7 @@ import type {
   RegionPrices,
   TimeSlot,
 } from "@/schemas/settingSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import { useRegionQuote, useVenueRegions } from "@/hooks/use-venue-regions";
 import { formatLocationAddress } from "@/utils/session";
 import {
@@ -196,6 +197,8 @@ export type BookingFormCatalog = {
   addOns: AddOnCatalogItem[];
   chargeBy: "package" | "style";
   timeSlots: TimeSlot[];
+  /** Ready-by scheduling, or listed time slots. Missing means slots. */
+  scheduling?: SchedulingMode;
   morningCall?: MorningCallSetting | null;
   /** Null when the travel fee is turned off in Settings. */
   travel: BookingFormTravel | null;
@@ -555,6 +558,7 @@ export function BookingForm({
   addOns,
   chargeBy,
   timeSlots,
+  scheduling = "slot",
   morningCall,
   travel,
   baseLocation,
@@ -601,6 +605,8 @@ export function BookingForm({
     !isImported &&
     booking.packageIds.length > 0 &&
     sameIds(form.packageIds, booking.packageIds);
+  /** Listed slots for slot accounts and for bookings made before multi-session events. */
+  const listedSlots = scheduling !== "dynamic" || isLegacy;
   const selectedEvent =
     !isLegacy && form.packageIds.length === 1
       ? packages.find((pkg) => pkg._id === form.packageIds[0]) ?? null
@@ -1222,7 +1228,7 @@ export function BookingForm({
   const [startMinutes, setStartMinutes] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    if (isLegacy || isOthers || form.packageIds.length !== 1) return;
+    if (listedSlots || isOthers || form.packageIds.length !== 1) return;
     const eventId = form.packageIds[0];
     let cancelled = false;
     void (async () => {
@@ -1285,7 +1291,7 @@ export function BookingForm({
     return () => {
       cancelled = true;
     };
-  }, [editingId, form.packageIds, form.sessions, isLegacy, isOthers]);
+  }, [editingId, form.packageIds, form.sessions, isOthers, listedSlots]);
 
   /** Why a slot can't be booked on `dateKey`, or null when it's free. */
   function getSlotConflict(dateKey: string, slot: TimeSlot): string | null {
@@ -2205,7 +2211,7 @@ export function BookingForm({
                     />
                   </Field>
                 </div>
-              ) : isLegacy ? (
+              ) : listedSlots ? (
               <Field label="Time slots">
                 <div className="grid grid-cols-2 gap-2">
                   {availableTimeSlots.map((slot) => {
@@ -2242,9 +2248,11 @@ export function BookingForm({
                   </p>
                 ) : null}
                 <p className="text-xs text-muted-foreground">
-                  {session.time_slots.length > 1
-                    ? `${session.time_slots.length} consecutive slots, each charged the session price.`
-                    : "Pick neighbouring slots to book a longer session."}
+                  {isLegacy
+                    ? session.time_slots.length > 1
+                      ? `${session.time_slots.length} consecutive slots, each charged the session price.`
+                      : "Pick neighbouring slots to book a longer session."
+                    : "Pick one time slot. Ready by is a separate time."}
                 </p>
               </Field>
               ) : (

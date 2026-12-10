@@ -7,6 +7,7 @@ import {
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
 import { getUserRoles } from "@/schemas/roleSchema";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
         discountedTotalRm: data.totalRm,
         customEvent: data.customEvent,
         customAddOns: data.customAddOns,
+        scheduling: getSchedulingMode(user),
       });
 
     // Paid + a date: the client already paid outside Bridalync. Otherwise a payment link.

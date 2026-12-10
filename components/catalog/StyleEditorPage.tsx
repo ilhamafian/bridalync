@@ -19,6 +19,7 @@ import { StyleImagePicker } from "@/components/catalog/StyleImagePicker";
 import { cn } from "@/lib/utils";
 import type { DepositType } from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import { usesLooks } from "@/utils/styleTerms";
 import { EVENTS_SETTINGS_HREF } from "@/utils/dashboardShell";
@@ -81,6 +82,7 @@ export function StyleEditorPage({
   chargeBy,
   styleTerms,
   roles = [],
+  scheduling = "slot",
   styleImages = [],
   usedImageUrls,
   onSaved,
@@ -96,6 +98,8 @@ export function StyleEditorPage({
   chargeBy: "package" | "style";
   styleTerms: StyleTerms;
   roles?: readonly UserRole[];
+  /** Duration is only used when clients book by ready-by time. */
+  scheduling?: SchedulingMode;
   styleImages?: StyleImageItem[];
   usedImageUrls?: Set<string>;
   onSaved: (saved: StyleItem) => void;
@@ -165,16 +169,18 @@ export function StyleEditorPage({
       const durationText = variant.duration.trim();
       let durationMinutes: number | undefined;
       if (durationText) {
-        durationMinutes = Number(durationText);
-        if (
-          !Number.isInteger(durationMinutes) ||
-          durationMinutes < 15 ||
-          durationMinutes > 12 * 60
-        ) {
-          setError(
-            `Enter a duration between 15 and 720 minutes for ${variant.name.trim()}.`
-          );
-          return;
+        const minutes = Number(durationText);
+        const durationValid =
+          Number.isInteger(minutes) && minutes >= 15 && minutes <= 12 * 60;
+        if (!durationValid) {
+          if (scheduling === "dynamic") {
+            setError(
+              `Enter a duration between 15 and 720 minutes for ${variant.name.trim()}.`
+            );
+            return;
+          }
+        } else {
+          durationMinutes = minutes;
         }
       }
       payloadVariants.push({
@@ -383,6 +389,7 @@ export function StyleEditorPage({
                 </div>
               )}
 
+              {scheduling === "dynamic" ? (
               <div className="flex flex-col gap-1.5">
                 <Label>Duration (minutes, optional)</Label>
                 <Input
@@ -402,6 +409,7 @@ export function StyleEditorPage({
                   {styleTerms.one}. Leave blank to keep the event duration.
                 </p>
               </div>
+              ) : null}
 
               <StyleImagePicker
                 value={variant.image_urls}

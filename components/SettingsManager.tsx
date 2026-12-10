@@ -7,14 +7,17 @@ import {
   IconBrandStripe,
   IconBrush,
   IconBuildingBank,
+  IconClock,
   IconCreditCard,
   IconEye,
   IconEyeOff,
   IconMan,
   IconPackage,
+  IconPlus,
   IconScissors,
   IconSparkles,
   IconSunrise,
+  IconTrash,
   IconUserHeart,
   IconWoman,
   type Icon,
@@ -80,6 +83,7 @@ import {
 } from "@/utils/booking/messages";
 import { DEFAULT_MORNING_CALL_BEFORE } from "@/utils/booking/morningCall";
 import { deriveSchedule } from "@/utils/booking/schedule";
+import type { SchedulingMode } from "@/schemas/userSchema";
 import type { SettingsCategory } from "@/utils/dashboardShell";
 
 export type SettingsItem = {
@@ -141,6 +145,12 @@ const textareaClassName = cn(
 function toHmTime(value: string) {
   const match = /^(\d{2}:\d{2})/.exec(value);
   return match?.[1] ?? "";
+}
+
+type TimeSlotDraft = TimeSlot & { id: string };
+
+function timeSlotDraft(slot: TimeSlot, id: string): TimeSlotDraft {
+  return { id, startTime: slot.startTime, endTime: slot.endTime };
 }
 
 /**
@@ -297,6 +307,7 @@ export function SettingsManager({
   onChargeByChange,
   onTravelChange,
   onPaymentMethodChange,
+  scheduling = "slot",
 }: {
   category: SettingsCategory | null;
   initialSettings: SettingsItem;
@@ -308,6 +319,8 @@ export function SettingsManager({
   onChargeByChange?: (chargeBy: SettingsItem["charge_by"]) => void;
   onTravelChange?: (travel: SettingsItem["travel"]) => void;
   onPaymentMethodChange?: (method: PaymentMethod) => void;
+  /** Ready-by scheduling edits working hours. Slot accounts edit listed times. */
+  scheduling?: SchedulingMode;
 }) {
   const styleTerms = useStyleTerms();
   const [settings, setSettings] = useState(initialSettings);
@@ -355,6 +368,14 @@ export function SettingsManager({
   const workStartRef = useRef(openingSchedule.start);
   const workEndRef = useRef(openingSchedule.end);
   const [hoursVersion, setHoursVersion] = useState(0);
+  const [timeSlots, setTimeSlots] = useState<TimeSlotDraft[]>(() =>
+    initialSettings.time_slots.map((slot, index) =>
+      timeSlotDraft(slot, `slot-${index}`)
+    )
+  );
+  const [timeSlotsVersion, setTimeSlotsVersion] = useState(0);
+  const addedSlotCount = useRef(0);
+  const timeSlotsRef = useRef(timeSlots);
   const [travelBufferMinutes, setTravelBufferMinutes] = useState(
     String(openingSchedule.travel_buffer_minutes)
   );
@@ -370,6 +391,9 @@ export function SettingsManager({
   );
   const [morningCallShowPrice, setMorningCallShowPrice] = useState(
     initialSettings.morning_call?.show_price !== false
+  );
+  const morningCallSlots = timeSlots.filter(
+    (slot) => slot.startTime < morningCallBefore
   );
   const [reviewTemplate, setReviewTemplate] = useState(
     initialSettings.messages?.review_request?.trim() ||
@@ -430,6 +454,19 @@ export function SettingsManager({
     router.replace("/dashboard/settings/payment-method", { scroll: false });
   }, [router, searchParams]);
 
+  function commitTimeSlots(next: TimeSlotDraft[]) {
+    timeSlotsRef.current = next;
+    setTimeSlots(next);
+  }
+
+  function updateTimeSlot(index: number, patch: Partial<TimeSlot>) {
+    commitTimeSlots(
+      timeSlotsRef.current.map((slot, i) =>
+        i === index ? { ...slot, ...patch } : slot
+      )
+    );
+  }
+
   function commitWorkStart(value: string) {
     workStartRef.current = value;
     setWorkStart(value);
@@ -469,6 +506,11 @@ export function SettingsManager({
     commitWorkEnd(nextSchedule.end);
     setTravelBufferMinutes(String(nextSchedule.travel_buffer_minutes));
     setHoursVersion((version) => version + 1);
+    const nextSlots = next.time_slots.map((slot, index) =>
+      timeSlotDraft(slot, `slot-${index}`)
+    );
+    commitTimeSlots(nextSlots);
+    setTimeSlotsVersion((version) => version + 1);
     setMorningCallEnabled(next.morning_call?.enabled ?? false);
     commitMorningCallBefore(
       next.morning_call?.before ?? DEFAULT_MORNING_CALL_BEFORE
@@ -742,6 +784,65 @@ export function SettingsManager({
   }
 
   async function saveTimeSlots() {
+    const morningCallBeforeValue = morningCallBeforeRef.current;
+    if (scheduling !== "dynamic") {
+      const slots = timeSlotsRef.current;
+      if (slots.length === 0) {
+        setSectionError((current) => ({
+          ...current,
+          time_slots: "Add at least one time slot.",
+        }));
+        return;
+      }
+      for (const slot of slots) {
+        if (!slot.startTime || !slot.endTime) {
+          setSectionError((current) => ({
+            ...current,
+            time_slots: "Each slot needs a start and end time.",
+          }));
+          return;
+        }
+        if (slot.startTime >= slot.endTime) {
+          setSectionError((current) => ({
+            ...current,
+            time_slots: "End time must be after start time.",
+          }));
+          return;
+        }
+      }
+      const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
+      if (morningCallEnabled) {
+        if (!morningCallBeforeValue) {
+          setSectionError((current) => ({
+            ...current,
+            time_slots: "Pick the morning call time.",
+          }));
+          return;
+        }
+        if (!Number.isFinite(price) || price <= 0) {
+          setSectionError((current) => ({
+            ...current,
+            time_slots: "Enter a morning call charge above RM 0.",
+          }));
+          return;
+        }
+      }
+      const saved = await patchSettings("time_slots", {
+        time_slots: slots.map(({ startTime, endTime }) => ({
+          startTime,
+          endTime,
+        })),
+        morning_call: {
+          enabled: morningCallEnabled,
+          before: morningCallBeforeValue || DEFAULT_MORNING_CALL_BEFORE,
+          price: Number.isFinite(price) && price > 0 ? price : 0,
+          show_price: morningCallShowPrice,
+        },
+      });
+      if (saved) router.refresh();
+      return;
+    }
+
     const start = workStartRef.current;
     const end = workEndRef.current;
     if (!start || !end || start >= end) {
@@ -760,7 +861,6 @@ export function SettingsManager({
       return;
     }
 
-    const morningCallBeforeValue = morningCallBeforeRef.current;
     const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
     if (morningCallEnabled) {
       if (!morningCallBeforeValue) {
@@ -1273,6 +1373,7 @@ export function SettingsManager({
         saving={savingSection === "time_slots"}
         onSave={saveTimeSlots}
       >
+        {scheduling === "dynamic" ? (
         <SettingsSection title="Working hours">
           <SettingsCard>
             <p className="text-xs text-muted-foreground">
@@ -1315,6 +1416,69 @@ export function SettingsManager({
             </p>
           </SettingsCard>
         </SettingsSection>
+        ) : (
+        <SettingsSection title="Slots">
+          <SettingsList>
+            {timeSlots.map((slot, index) => (
+              <div
+                key={`${timeSlotsVersion}-${slot.id}`}
+                className="flex items-center gap-2 py-3 pr-2 pl-4"
+              >
+                <IconBadge icon={IconClock} />
+                <TimeField
+                  className={cn(inputClassName, "min-w-0 flex-1 px-2")}
+                  defaultValue={slot.startTime}
+                  ariaLabel="Start time"
+                  onValueChange={(startTime) =>
+                    updateTimeSlot(index, { startTime })
+                  }
+                />
+                <span className="text-muted-foreground"> - </span>
+                <TimeField
+                  className={cn(inputClassName, "min-w-0 flex-1 px-2")}
+                  defaultValue={slot.endTime}
+                  ariaLabel="End time"
+                  onValueChange={(endTime) =>
+                    updateTimeSlot(index, { endTime })
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  disabled={timeSlots.length <= 1}
+                  onClick={() =>
+                    commitTimeSlots(
+                      timeSlotsRef.current.filter((_, i) => i !== index)
+                    )
+                  }
+                  aria-label="Remove time slot"
+                >
+                  <IconTrash className="size-4" />
+                </Button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className={settingsRowClassName}
+              onClick={() => {
+                addedSlotCount.current += 1;
+                commitTimeSlots([
+                  ...timeSlotsRef.current,
+                  timeSlotDraft(
+                    { startTime: "09:00", endTime: "10:00" },
+                    `slot-added-${addedSlotCount.current}`
+                  ),
+                ]);
+              }}
+            >
+              <IconBadge icon={IconPlus} />
+              <RowText title="Add slot" />
+            </button>
+          </SettingsList>
+        </SettingsSection>
+        )}
 
         <SettingsSection title="Morning call">
           <SettingsList >
@@ -1357,8 +1521,13 @@ export function SettingsManager({
                 includeFixed={false}
               />
               <p className="text-xs text-muted-foreground">
-                Charged when a session starts before this time. The charge is
-                always included in the booking total.
+                {scheduling === "dynamic"
+                  ? "Charged when a session starts before this time. The charge is always included in the booking total."
+                  : morningCallSlots.length > 0
+                    ? `Charged on your ${morningCallSlots
+                        .map((slot) => `${slot.startTime} - ${slot.endTime}`)
+                        .join(", ")} slot${morningCallSlots.length === 1 ? "" : "s"}. The charge is always included in the booking total.`
+                    : "None of your slots start before this time. The charge is always included in the booking total."}
               </p>
               <div className="mt-3">
                 <p className="mb-2 text-sm font-medium text-foreground">

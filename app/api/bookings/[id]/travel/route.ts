@@ -2,6 +2,7 @@ import { toIdString } from "@/schemas/objectId";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { bookingModel } from "@/models/Booking";
 import { estimateBookingTravel } from "@/utils/booking/schedule.server";
 import { getBookingById } from "@/utils/bookings";
@@ -25,6 +26,9 @@ export async function GET(
     const booking = await getBookingById(id);
     if (!booking || booking.freelancerUserId !== userId) {
       return createResponse({ error: "Booking not found" }, 404);
+    }
+    if (getSchedulingMode(user) !== "dynamic") {
+      return createResponse({ sessions: [] });
     }
 
     const review = await estimateBookingTravel(

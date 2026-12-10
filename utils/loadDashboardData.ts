@@ -30,6 +30,7 @@ import {
 } from "@/schemas/settingSchema";
 import { getUserRoles } from "@/schemas/roleSchema";
 import type { SessionUser } from "@/schemas/userSchema";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import {
   buildClientBookingUrl,
   buildReviewUrl,
@@ -252,6 +253,7 @@ export async function loadDashboardData(
   }
 
   return {
+    scheduling: getSchedulingMode(user),
     home: {
       firstName: getFirstName(user.name),
       upcomingThisWeek: countUpcomingThisWeek(scheduleItems, now),

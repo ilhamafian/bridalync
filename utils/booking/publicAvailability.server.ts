@@ -3,6 +3,7 @@ import { z } from "zod";
 import { bookingModel } from "@/models/Booking";
 import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
+import { UserModel } from "@/models/User";
 import { addressSchema } from "@/schemas/addressSchema";
 import { timeOfDaySchema } from "@/schemas/settingSchema";
 import { getEventSessions } from "@/utils/booking/events";
@@ -15,6 +16,7 @@ import {
 } from "@/utils/booking/schedule";
 import { type TravelPolicy } from "@/utils/booking/schedule";
 import { listSessionStarts } from "@/utils/booking/schedule.server";
+import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
 
 const ownSessionSchema = z.object({
@@ -56,6 +58,11 @@ export async function listEventStarts(
   body: z.infer<typeof availabilityRequestSchema>,
   options: { travelPolicy: TravelPolicy; applyTravelBuffers: boolean }
 ) {
+  const freelancer = await new UserModel().findById(userId);
+  if (getSchedulingMode(freelancer ?? {}) !== "dynamic") {
+    return { unavailable: true as const };
+  }
+
   const event = await new PackageModel().findById(body.eventId);
   if (!event || event.user_id !== userId) return null;
   const settings = await new SettingModel().findSettingsByUserId(userId);
