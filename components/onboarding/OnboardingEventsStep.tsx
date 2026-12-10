@@ -8,25 +8,16 @@ import type { PackageItem } from "@/components/PackagesManager";
 import { Button } from "@/components/ui/button";
 import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import { cn } from "@/lib/utils";
-import { EVENT_TEMPLATES } from "@/components/catalog/EventTemplatesSheet";
+import {
+  buildEventTemplatePayload,
+  DEFAULT_TEMPLATE_DRAFT,
+  EVENT_TEMPLATES,
+  EventTemplateInputs,
+  parseEventTemplateDraft,
+  type EventTemplateDraft,
+} from "@/components/catalog/EventTemplatesSheet";
 
 type SaveRef = { current: (() => Promise<string | null>) | null };
-
-function templatePayload(tpl: (typeof EVENT_TEMPLATES)[number], order: number, role?: UserRole) {
-  return {
-    name: tpl.name,
-    price: 0,
-    deposit: 0,
-    deposit_type: "fixed" as const,
-    sessions: tpl.sessions.map((sessionName, sessionIndex) => ({
-      name: sessionName,
-      order: sessionIndex,
-    })),
-    ...(tpl.dayMode ? { day_mode: tpl.dayMode } : {}),
-    order,
-    ...(role ? { role } : {}),
-  };
-}
 
 /**
  * Onboarding events: pick prepared templates only.
@@ -41,6 +32,7 @@ export function OnboardingEventsStep({
 }) {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, EventTemplateDraft>>({});
   const [eventRole, setEventRole] = useState<UserRole | null>(
     roles.length === 1 ? roles[0]! : null
   );
@@ -86,6 +78,11 @@ export function OnboardingEventsStep({
     setError(null);
   }
 
+  function updateDraft(key: string, next: EventTemplateDraft) {
+    setDrafts((current) => ({ ...current, [key]: next }));
+    setError(null);
+  }
+
   async function createSelected(current: PackageItem[]): Promise<
     { packages: PackageItem[] } | { error: string }
   > {
@@ -102,12 +99,28 @@ export function OnboardingEventsStep({
       return { packages: current };
     }
 
+    const parsedItems = [];
+    for (const tpl of chosen) {
+      const parsed = parseEventTemplateDraft(tpl.name, drafts[tpl.key]);
+      if ("error" in parsed) {
+        return { error: parsed.error };
+      }
+      parsedItems.push({ tpl, parsed });
+    }
+
     const created: PackageItem[] = [];
-    for (const [index, tpl] of chosen.entries()) {
+    for (const [index, item] of parsedItems.entries()) {
       const response = await fetch("/api/packages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(templatePayload(tpl, current.length + index, role)),
+        body: JSON.stringify(
+          buildEventTemplatePayload(
+            item.tpl,
+            item.parsed,
+            current.length + index,
+            role
+          )
+        ),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.package) {
@@ -173,8 +186,8 @@ export function OnboardingEventsStep({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Pick from these templates. You can create your own events later in
-        Settings. These start at RM0 — set prices there whenever you are ready.
+        Pick from these templates and set their price, deposit, and walk-in
+        option. You can create custom events or edit details later in Settings.
       </p>
 
       {roles.length > 1 ? (
@@ -199,13 +212,10 @@ export function OnboardingEventsStep({
             const isSelected = selectedKeys.includes(tpl.key);
             const isMulti = tpl.sessions.length > 1;
             return (
-              <button
+              <div
                 key={tpl.key}
-                type="button"
-                disabled={saving || added || (roles.length > 1 && !role)}
-                onClick={() => toggleKey(tpl.key)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors disabled:pointer-events-none",
+                  "overflow-hidden rounded-xl transition-colors",
                   added
                     ? "bg-white/40 text-muted-foreground"
                     : isSelected
@@ -213,36 +223,51 @@ export function OnboardingEventsStep({
                       : "hover:bg-white/50 dark:hover:bg-white/10"
                 )}
               >
-                <span
-                  className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                    added || isSelected
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-foreground/25 bg-transparent"
-                  )}
+                <button
+                  type="button"
+                  disabled={saving || added || (roles.length > 1 && !role)}
+                  onClick={() => toggleKey(tpl.key)}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left disabled:pointer-events-none"
                 >
-                  {added || isSelected ? <IconCheck className="size-3.5" /> : null}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium">{tpl.name}</span>
-                    {added ? (
-                      <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
-                        Added
-                      </span>
-                    ) : tpl.dayMode ? (
-                      <span className="shrink-0 rounded-full bg-rose-800/10 px-2 py-0.5 text-[11px] font-medium text-rose-900 dark:bg-rose-400/15 dark:text-rose-300">
-                        {tpl.dayMode === "same_day" ? "Same day" : "Different days"}
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {isMulti
-                      ? `${tpl.sessions.length} sessions · ${tpl.sessions.join(", ")}`
-                      : "1 session"}
+                  <span
+                    className={cn(
+                      "flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                      added || isSelected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-foreground/25 bg-transparent"
+                    )}
+                  >
+                    {added || isSelected ? <IconCheck className="size-3.5" /> : null}
                   </span>
-                </div>
-              </button>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium">{tpl.name}</span>
+                      {added ? (
+                        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                          Added
+                        </span>
+                      ) : tpl.dayMode ? (
+                        <span className="shrink-0 rounded-full bg-rose-800/10 px-2 py-0.5 text-[11px] font-medium text-rose-900 dark:bg-rose-400/15 dark:text-rose-300">
+                          {tpl.dayMode === "same_day" ? "Same day" : "Different days"}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {isMulti
+                        ? `${tpl.sessions.length} sessions · ${tpl.sessions.join(", ")}`
+                        : "1 session"}
+                    </span>
+                  </div>
+                </button>
+                {isSelected && !added ? (
+                  <EventTemplateInputs
+                    idPrefix={`onboarding-tpl-${tpl.key}`}
+                    draft={drafts[tpl.key] ?? DEFAULT_TEMPLATE_DRAFT}
+                    disabled={saving}
+                    onChange={(next) => updateDraft(tpl.key, next)}
+                  />
+                ) : null}
+              </div>
             );
           })}
         </div>
