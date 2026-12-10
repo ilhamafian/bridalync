@@ -46,6 +46,7 @@ export class SettingModel extends ModelBase<Setting> {
         payment: settings.payment,
         invoice: settings.invoice,
         time_slots: settings.time_slots,
+        booking_requests: settings.booking_requests ?? true,
       });
     }
   }
