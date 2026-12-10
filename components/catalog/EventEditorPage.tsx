@@ -88,6 +88,18 @@ function createRowId() {
   return crypto.randomUUID();
 }
 
+function minutesToHoursInput(minutes: number) {
+  return Number((minutes / 60).toFixed(2)).toString();
+}
+
+function parseHoursToMinutes(value: string) {
+  const hours = Number(value);
+  if (!Number.isFinite(hours)) return null;
+  const minutes = Math.round(hours * 60);
+  if (minutes < 15 || minutes > 12 * 60) return null;
+  return minutes;
+}
+
 function toForm(pkg: PackageItem | null): EventFormState {
   if (!pkg) {
     return {
@@ -97,7 +109,7 @@ function toForm(pkg: PackageItem | null): EventFormState {
       deposit: "",
       depositType: "fixed",
       regionPrices: {},
-      duration: "120",
+      duration: "2",
       sessions: [{ id: createRowId(), name: "", duration: "" }],
       dayMode: "same_day",
       walkInMode: "default",
@@ -110,11 +122,17 @@ function toForm(pkg: PackageItem | null): EventFormState {
     deposit: pkg.deposit?.toString() ?? "",
     depositType: pkg.deposit_type ?? "fixed",
     regionPrices: toRegionPriceInputs(pkg.region_prices),
-    duration: pkg.duration_minutes?.toString() ?? "120",
+    duration:
+      pkg.duration_minutes != null
+        ? minutesToHoursInput(pkg.duration_minutes)
+        : "2",
     sessions: getEventSessions(pkg).map((session) => ({
       id: createRowId(),
       name: session.name,
-      duration: session.duration_minutes?.toString() ?? "",
+      duration:
+        session.duration_minutes != null
+          ? minutesToHoursInput(session.duration_minutes)
+          : "",
     })),
     dayMode: getEventDayMode(pkg),
     walkInMode: pkg.walk_in_mode ?? "default",
@@ -215,27 +233,22 @@ export function EventEditorPage({
       return;
     }
 
-    const duration = Number(form.duration);
-    const durationValid =
-      Number.isInteger(duration) && duration >= 15 && duration <= 12 * 60;
+    const duration = parseHoursToMinutes(form.duration);
+    const durationValid = duration !== null;
     if (scheduling === "dynamic" && !durationValid) {
-      setError("Enter a duration between 15 and 720 minutes.");
+      setError("Enter a duration between 0.25 and 12 hours.");
       return;
     }
     const sessionDurations = form.sessions.map((session) => {
       const trimmed = session.duration.trim();
       if (!trimmed) return undefined;
-      const minutes = Number(trimmed);
-      if (!Number.isInteger(minutes) || minutes < 15 || minutes > 12 * 60) {
-        return null;
-      }
-      return minutes;
+      return parseHoursToMinutes(trimmed);
     });
     if (
       scheduling === "dynamic" &&
       sessionDurations.some((minutes) => minutes === null)
     ) {
-      setError("Each session duration must be between 15 and 720 minutes.");
+      setError("Each session duration must be between 0.25 and 12 hours.");
       return;
     }
 
@@ -367,14 +380,15 @@ export function EventEditorPage({
         <SettingsCard >
           {scheduling === "dynamic" ? (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="event-duration">Duration (minutes)</Label>
+            <Label htmlFor="event-duration">Duration (hours)</Label>
             <Input
               id="event-duration"
               className={inputClassName}
               type="number"
-              min="15"
-              max="720"
-              step="15"
+              inputMode="decimal"
+              min="0.25"
+              max="12"
+              step="0.5"
               value={form.duration}
               onChange={(event) =>
                 setForm((current) => ({
@@ -426,9 +440,10 @@ export function EventEditorPage({
                   <Input
                     className={cn(inputClassName, "sm:w-36")}
                     type="number"
-                    min="15"
-                    max="720"
-                    step="15"
+                    inputMode="decimal"
+                    min="0.25"
+                    max="12"
+                    step="0.5"
                     value={session.duration}
                     onChange={(event) =>
                       setForm((current) => ({
@@ -440,8 +455,8 @@ export function EventEditorPage({
                         ),
                       }))
                     }
-                    placeholder={form.duration || "Minutes"}
-                    aria-label={`Session ${index + 1} duration in minutes`}
+                    placeholder={form.duration || "Hours"}
+                    aria-label={`Session ${index + 1} duration in hours`}
                   />
                 ) : null}
                 <Button
