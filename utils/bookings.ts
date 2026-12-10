@@ -359,10 +359,14 @@ export async function attachManualBalanceReceipt(
   await bookingModel.update(
     bookingId,
     {
+      // The receipt is a bank transfer even when the booking never stored a channel
+      // (schedule imports, and payments recorded outside Bridalync).
+      paymentChannel: "manual_transfer",
       balanceReceiptUrl: receiptUrl,
       balanceVerificationStatus: "pending",
     },
     bookingSchema.pick({
+      paymentChannel: true,
       balanceReceiptUrl: true,
       balanceVerificationStatus: true,
     })

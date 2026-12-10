@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
       ...(data.remarks ? { remarks: data.remarks } : {}),
       status: depositPaidAt ? "confirmed" : "pending",
       ...(depositPaidAt
-        ? { depositPaidAt }
+        ? { depositPaidAt, paymentChannel: "manual_transfer" as const }
         : { paymentLinkAt: new Date() }),
     });
     scheduleBookingCalendarSync(booking._id.toString());

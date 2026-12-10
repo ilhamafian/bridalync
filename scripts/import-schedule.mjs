@@ -1368,6 +1368,8 @@ function buildDocument({ row, user, eventName, location, region, now }) {
       },
     },
     paymentOption: "full",
+    // Paid outside Bridalync. A later balance receipt has to pass as a manual transfer.
+    paymentChannel: "manual_transfer",
     status,
     source: "bridalync",
     remarks: buildRemarks(row),

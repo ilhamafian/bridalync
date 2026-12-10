@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { bookingModel } from "@/models/Booking";
 import { toIdString } from "@/schemas/objectId";
+import { bookingSchema } from "@/schemas/bookingSchema";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -46,14 +48,27 @@ export async function POST(
       return createResponse({ error: "Booking not found" }, 404);
     }
 
+    const { action, type } = parsed.data;
+    const receiptPending =
+      type === "deposit"
+        ? booking.depositVerificationStatus === "pending"
+        : booking.balanceVerificationStatus === "pending";
+
+    // A pending receipt is a manual transfer. Older schedule imports and
+    // outside payments never stored the channel, so stamp it and continue.
     if (booking.paymentChannel !== "manual_transfer") {
-      return createResponse(
-        { error: "This booking is not a manual transfer payment." },
-        400
+      if (!receiptPending) {
+        return createResponse(
+          { error: "This booking is not a manual transfer payment." },
+          400
+        );
+      }
+      await bookingModel.update(
+        id,
+        { paymentChannel: "manual_transfer" },
+        bookingSchema.pick({ paymentChannel: true })
       );
     }
-
-    const { action, type } = parsed.data;
 
     if (type === "deposit") {
       if (booking.depositVerificationStatus !== "pending") {
