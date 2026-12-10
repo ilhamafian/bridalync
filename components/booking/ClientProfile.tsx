@@ -38,7 +38,7 @@ export function roleLabel(role: UserRole, t: Locale) {
   return t.makeupArtist;
 }
 
-/** "Hijab Stylist & Hairstylist" in the active locale. */
+/** "Hijabstylist & Hairstylist" in the active locale. */
 export function rolesLabel(
   user: { roles?: readonly UserRole[] | null; role?: UserRole | null } | null | undefined,
   t: Locale

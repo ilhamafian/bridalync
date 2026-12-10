@@ -12,7 +12,7 @@ export const en: Locale = {
   // Client profile
   loadingProfile: "Loading profile…",
   profileNotFound: "Profile not found.",
-  hijabStylist: "Hijab Stylist",
+  hijabStylist: "Hijabstylist",
   groomStylist: "Groom Stylist",
   hairStylist: "Hairstylist",
   makeupArtist: "Makeup Artist",

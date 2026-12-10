@@ -7,7 +7,7 @@ export type UserRole = z.infer<typeof userRoleSchema>;
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   makeupartist: "Makeup Artist",
   groomstylist: "Groom Stylist",
-  hijabstylist: "Hijab Stylist",
+  hijabstylist: "Hijabstylist",
   hairstylist: "Hairstylist",
   brideassistant: "Bride Assistant",
 };
@@ -43,7 +43,7 @@ export function getUserRoles(
   return user.role ? [user.role] : [];
 }
 
-/** "Hijab Stylist & Hairstylist". */
+/** "Hijabstylist & Hairstylist". */
 export function formatRoleList(
   roles: readonly UserRole[],
   labels: Record<UserRole, string> = USER_ROLE_LABELS

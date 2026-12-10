@@ -10,7 +10,7 @@ export const ms = {
   // Client profile
   loadingProfile: "Memuatkan profil…",
   profileNotFound: "Profil tidak dijumpai.",
-  hijabStylist: "Hijab Stylist",
+  hijabStylist: "Hijabstylist",
   groomStylist: "Groom Stylist",
   hairStylist: "Hairstylist",
   makeupArtist: "Makeup Artist",
