@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { IconCheck, IconPhoto, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconPencil, IconPhoto, IconTrash } from "@tabler/icons-react";
 
+import { ImageCropDialog } from "@/components/ImageCropDialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
+import { compressImageFile } from "@/utils/image/compressClient";
 
 type StyleImagePickerProps = {
   value: string[];
@@ -39,8 +41,98 @@ export function StyleImagePicker({
 }: StyleImagePickerProps) {
   const single = max <= 1;
   const [open, setOpen] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropIndex, setCropIndex] = useState<number | null>(null);
+  const [cropping, setCropping] = useState(false);
+  const [cropError, setCropError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const selectedSet = new Set(value);
+
+  async function handleEdit(index: number) {
+    const url = value[index];
+    if (!url || disabled || cropping) return;
+    setError(null);
+    setCropError(null);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Could not load photo.");
+      const blob = await response.blob();
+      const file = new File([blob], "style-photo.jpg", {
+        type: blob.type || "image/jpeg",
+      });
+      setCropIndex(index);
+      setCropFile(file);
+    } catch {
+      setError("Could not open this photo for cropping.");
+    }
+  }
+
+  async function handleConfirmCrop(croppedFile: File) {
+    if (cropIndex === null) return;
+    const previousUrl = value[cropIndex];
+    if (!previousUrl) return;
+
+    setCropping(true);
+    setCropError(null);
+    try {
+      const prepared = await compressImageFile(croppedFile);
+      const formData = new FormData();
+      formData.append("file", prepared);
+      formData.append("folder", "style-images");
+
+      const upload = await fetch("/api/upload/image", {
+        method: "POST",
+        body: formData,
+      });
+      const uploadData = await upload.json().catch(() => ({}));
+      if (!upload.ok || typeof uploadData.url !== "string") {
+        setCropError(
+          typeof uploadData.error === "string"
+            ? uploadData.error
+            : "Could not upload the cropped photo."
+        );
+        return;
+      }
+
+      const libraryItem = library.find((img) => img.url === previousUrl);
+      if (libraryItem) {
+        const response = await fetch(`/api/style-images/${libraryItem._id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: uploadData.url }),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          setCropError(
+            typeof data.error === "string"
+              ? data.error
+              : "Could not save the cropped photo."
+          );
+          return;
+        }
+      }
+
+      onChange(
+        value.map((url, itemIndex) =>
+          itemIndex === cropIndex ? uploadData.url : url
+        )
+      );
+      setCropFile(null);
+      setCropIndex(null);
+    } catch {
+      setCropError("Could not save the cropped photo.");
+    } finally {
+      setCropping(false);
+    }
+  }
+
+  function handleCancelCrop() {
+    if (cropping) return;
+    setCropFile(null);
+    setCropIndex(null);
+    setCropError(null);
+  }
 
   function handleSelect(url: string) {
     if (usedByOthers.has(url)) return;
@@ -90,19 +182,32 @@ export function StyleImagePicker({
                 className="object-cover"
                 sizes="120px"
               />
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                className="absolute top-1 right-1 size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
-                disabled={disabled}
-                onClick={() =>
-                  onChange(value.filter((_, itemIndex) => itemIndex !== index))
-                }
-                aria-label={`Remove photo ${index + 1}`}
-              >
-                <IconTrash />
-              </Button>
+              <div className="absolute top-1 right-1 flex flex-col gap-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-sm"
+                  className="size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
+                  disabled={disabled || cropping}
+                  onClick={() =>
+                    onChange(value.filter((_, itemIndex) => itemIndex !== index))
+                  }
+                  aria-label={`Remove photo ${index + 1}`}
+                >
+                  <IconTrash className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-sm"
+                  className="size-7 rounded-full bg-black/65 text-white hover:bg-black/80"
+                  disabled={disabled || cropping}
+                  onClick={() => void handleEdit(index)}
+                  aria-label={`Edit photo ${index + 1}`}
+                >
+                  <IconPencil className="size-3.5" />
+                </Button>
+              </div>
             </div>
           ))}
           {value.length < max ? (
@@ -131,12 +236,12 @@ export function StyleImagePicker({
               sizes="64px"
             />
           </div>
-          <div className="flex min-w-0 flex-1 gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled}
+              disabled={disabled || cropping}
               onClick={() => setOpen(true)}
             >
               <IconPhoto />
@@ -144,9 +249,19 @@ export function StyleImagePicker({
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled || cropping}
+              onClick={() => void handleEdit(0)}
+            >
+              <IconPencil />
+              Crop
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
               size="sm"
-              disabled={disabled}
+              disabled={disabled || cropping}
               onClick={() => onChange([])}
             >
               <IconTrash />
@@ -168,6 +283,18 @@ export function StyleImagePicker({
           <span>Choose from photo library</span>
         </button>
       )}
+
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+
+      <ImageCropDialog
+        file={cropFile}
+        title="Crop photo"
+        description="Drag to reposition. The photo is cropped to a square."
+        busy={cropping}
+        error={cropError}
+        onCancel={handleCancelCrop}
+        onConfirm={handleConfirmCrop}
+      />
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
