@@ -3,6 +3,8 @@ import type { LatLng } from "@/schemas/addressSchema";
 const BUCKET_MS = 15 * 60 * 1000;
 
 export const ROUTE_CACHE_TTL_MS = 45 * 60 * 1000;
+/** Static (traffic-unaware) drive times between two pins change rarely, so cache them for 24h. */
+export const STATIC_ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function parseRouteDurationSeconds(value: string | undefined): number | null {
   if (!value || !/^\d+(\.\d+)?s$/.test(value)) return null;

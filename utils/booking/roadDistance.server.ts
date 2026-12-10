@@ -6,6 +6,7 @@ import {
   parseRouteDurationSeconds,
   ROUTE_CACHE_TTL_MS,
   routeCacheKey,
+  STATIC_ROUTE_CACHE_TTL_MS,
 } from "@/utils/booking/routeCache";
 
 const googleRoutesResponseSchema = z.object({
@@ -130,12 +131,14 @@ export async function fetchDriveLeg(
   }
 
   const leg = { distanceMeters: route.distanceMeters, durationSeconds };
+  const ttlMs =
+    mode === "static" ? STATIC_ROUTE_CACHE_TTL_MS : ROUTE_CACHE_TTL_MS;
   try {
     await routeCacheModel.ensureIndexes().catch(() => undefined);
     await routeCacheModel.save({
       key,
       ...leg,
-      expireAt: new Date(Date.now() + ROUTE_CACHE_TTL_MS),
+      expireAt: new Date(Date.now() + ttlMs),
     });
   } catch (error) {
     console.error("Route cache write failed:", error);

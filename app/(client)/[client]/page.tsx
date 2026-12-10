@@ -2555,6 +2555,35 @@ export default function ClientPage() {
 
       const bookingPayload: unknown = await bookingResponse.json();
       if (!bookingResponse.ok) {
+        const isScheduleConflict =
+          bookingResponse.status === 409 &&
+          bookingPayload &&
+          typeof bookingPayload === "object" &&
+          "code" in bookingPayload &&
+          bookingPayload.code === "schedule_conflict";
+
+        if (isScheduleConflict) {
+          const message = getErrorMessage(
+            bookingPayload,
+            "That time is no longer available. Please choose another time."
+          );
+          const targetSession = sessions[sessions.length - 1];
+          if (targetSession) {
+            setSessions((current) =>
+              current.filter((item) => item.client_key !== targetSession.client_key)
+            );
+            setSelectedDate(targetSession.date);
+            setDraftWalkIn(Boolean(targetSession.walk_in));
+            setDraftLocation(targetSession.walk_in ? null : targetSession.location ?? null);
+          }
+          setReadyBy("");
+          setPickedSlot(null);
+          setScheduleNotice(message);
+          setRequestDialogOpen(false);
+          setStep("datetime");
+          return;
+        }
+
         throw new Error(getErrorMessage(bookingPayload, t.somethingWentWrong));
       }
 

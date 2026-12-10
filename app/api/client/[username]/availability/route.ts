@@ -24,10 +24,12 @@ export async function POST(
       return createResponse({ error: "Check the date and try again." }, 400);
     }
     const settings = await new SettingModel().findSettingsByUserId(userId);
+    const startedAt = performance.now();
     const result = await listEventStarts(userId, parsed.data, {
       travelPolicy: settings?.booking_requests ? "warn" : "hide",
       applyTravelBuffers: true,
     });
+    const durationMs = Math.round(performance.now() - startedAt);
     if (!result) return createResponse({ error: "Event not found" }, 404);
     if ("unavailable" in result) {
       return createResponse(
@@ -35,7 +37,9 @@ export async function POST(
         400
       );
     }
-    return createResponse(result);
+    const response = createResponse(result);
+    response.headers.set("Server-Timing", `availability;dur=${durationMs}`);
+    return response;
   } catch (error) {
     return handleError(error);
   }

@@ -49,6 +49,20 @@ import { getTravelBufferDateKeys } from "@/utils/booking/travelBuffer";
 import { formatDate } from "@/utils/utils";
 
 const MINUTES_PER_DAY = 24 * 60;
+const DEFAULT_STATIC_TRAVEL_SAFETY_BUFFER_MINUTES = 10;
+
+/**
+ * Extra safety buffer added on top of `travel_buffer_minutes` during Stage 1
+ * static availability screening, since static estimates exclude live traffic.
+ */
+function getStaticTravelSafetyBufferMinutes(): number {
+  const raw = process.env.STATIC_TRAVEL_SAFETY_BUFFER_MINUTES;
+  if (raw == null || raw.trim() === "") {
+    return DEFAULT_STATIC_TRAVEL_SAFETY_BUFFER_MINUTES;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : DEFAULT_STATIC_TRAVEL_SAFETY_BUFFER_MINUTES;
+}
 
 export class ScheduleRejectedError extends Error {
   readonly reason?: string;
@@ -62,7 +76,10 @@ export class ScheduleRejectedError extends Error {
 /** Client-facing copy: travel details stay on the stylist dashboard. */
 export function publicScheduleErrorMessage(error: ScheduleRejectedError): string {
   if (error.reason === "travel" || error.reason === "travel_unknown") {
-    return "That time is no longer available. Choose another time.";
+    return "That time is no longer available due to travel time between bookings. Please choose another time.";
+  }
+  if (error.reason === "outside_hours") {
+    return "That time is outside working hours or doesn't leave enough time to travel back. Please choose another time.";
   }
   return error.message;
 }
@@ -127,24 +144,45 @@ function rememberPin(
   return key;
 }
 
+function driveMemoKey(
+  fromKey: string,
+  toKey: string,
+  mode: "traffic" | "static",
+  departAbsoluteMin: number
+) {
+  return mode === "static"
+    ? `${fromKey}>${toKey}@static`
+    : `${fromKey}>${toKey}@traffic@${departAbsoluteMin}`;
+}
+
 async function preloadDrives(
   pairs: Array<{ fromKey: string; toKey: string; departAbsoluteMin: number }>,
   pins: Map<string, { lat: number; lng: number }>,
   mode: "traffic" | "static"
 ): Promise<DriveLookup> {
   const cache = new Map<string, DriveResult>();
+  const seen = new Set<string>();
   const pending: typeof pairs = [];
   for (const pair of pairs) {
     if (pair.fromKey === pair.toKey) continue;
-    const memoKey = `${pair.fromKey}>${pair.toKey}@${mode}@${pair.departAbsoluteMin}`;
-    if (cache.has(memoKey) || pending.some((item) => `${item.fromKey}>${item.toKey}@${mode}@${item.departAbsoluteMin}` === memoKey)) {
-      continue;
-    }
+    const memoKey = driveMemoKey(
+      pair.fromKey,
+      pair.toKey,
+      mode,
+      pair.departAbsoluteMin
+    );
+    if (seen.has(memoKey)) continue;
+    seen.add(memoKey);
     pending.push(pair);
   }
   await Promise.all(
     pending.map(async (pair) => {
-      const memoKey = `${pair.fromKey}>${pair.toKey}@${mode}@${pair.departAbsoluteMin}`;
+      const memoKey = driveMemoKey(
+        pair.fromKey,
+        pair.toKey,
+        mode,
+        pair.departAbsoluteMin
+      );
       const origin = pins.get(pair.fromKey);
       const destination = pins.get(pair.toKey);
       if (!origin || !destination) {
@@ -171,7 +209,7 @@ async function preloadDrives(
   return (fromKey, toKey, departAbsoluteMin) => {
     if (fromKey === toKey) return { status: "ok", driveMinutes: 0 };
     return (
-      cache.get(`${fromKey}>${toKey}@${mode}@${departAbsoluteMin}`) ?? {
+      cache.get(driveMemoKey(fromKey, toKey, mode, departAbsoluteMin)) ?? {
         status: "unknown",
       }
     );
@@ -597,6 +635,8 @@ export async function listSessionStarts(input: {
   });
 
   const baseLocationKey = rememberPin(occupancy.pins, occupancy.baseLocation);
+  const stageOneBufferMinutes =
+    occupancy.bufferMinutes + getStaticTravelSafetyBufferMinutes();
   let drive: DriveLookup = () => ({ status: "unknown" });
   if (locationKey && input.travelPolicy !== "skip") {
     const candidates = baseOptions
@@ -622,7 +662,7 @@ export async function listSessionStarts(input: {
         return pairs;
       }),
       occupancy.pins,
-      "traffic"
+      "static"
     );
   }
 
@@ -640,7 +680,7 @@ export async function listSessionStarts(input: {
       ownSessions,
       locationKey,
       baseLocationKey,
-      travelBufferMinutes: occupancy.bufferMinutes,
+      travelBufferMinutes: stageOneBufferMinutes,
       travelPolicy: input.travelPolicy,
       drive,
     });

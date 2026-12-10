@@ -299,7 +299,14 @@ export async function POST(req: NextRequest) {
     );
   } catch (error) {
     if (error instanceof ScheduleRejectedError) {
-      return createResponse({ error: publicScheduleErrorMessage(error) }, 409);
+      return createResponse(
+        {
+          error: publicScheduleErrorMessage(error),
+          code: "schedule_conflict",
+          reason: error.reason ?? null,
+        },
+        409
+      );
     }
     if (createdBookingId) {
       try {
