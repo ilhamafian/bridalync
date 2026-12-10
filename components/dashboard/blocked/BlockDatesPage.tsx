@@ -15,6 +15,7 @@ import {
 import { SplitColumns } from "@/components/dashboard/SplitColumns";
 import { SettingsFeedback, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
   dateKeysFromRange,
@@ -188,6 +189,7 @@ export function BlockDatesPage({
               onClick={() => void handleSubmit()}
               disabled={saving || count === 0 || tooMany}
             >
+              {saving ? <Spinner /> : null}
               {actionLabel}
             </Button>
           </>

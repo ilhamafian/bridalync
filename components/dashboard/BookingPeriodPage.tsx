@@ -14,6 +14,7 @@ import {
   SettingsSection,
 } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { toDateKey } from "@/utils/booking/availability";
 
@@ -149,6 +150,7 @@ export function BookingPeriodPage({
           onClick={() => void handleSave()}
           disabled={saving || !dirty}
         >
+          {saving ? <Spinner /> : null}
           {saving ? "Saving…" : "Save booking period"}
         </Button>
       </div>

@@ -13,6 +13,7 @@ import { SettingsFeedback, SettingsSection } from "@/components/dashboard/settin
 import { toStyleItem, type StyleItem } from "@/components/PackagesManager";
 import { SortableList } from "@/components/SortableList";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StyleImagePicker } from "@/components/catalog/StyleImagePicker";
@@ -439,6 +440,7 @@ export function StyleEditorPage({
         onClick={handleSave}
         disabled={saving}
       >
+        {saving ? <Spinner /> : null}
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>

@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Sheet,
@@ -648,6 +649,7 @@ export function ClientBookingManage({
               disabled={saving || !context}
               onClick={() => void saveDetails()}
             >
+              {saving ? <Spinner /> : null}
               {saving ? t.savingDetails : t.saveDetails}
             </Button>
           </div>
@@ -869,6 +871,7 @@ export function ClientBookingManage({
                 disabled={saving}
                 onClick={() => void reviewOrSaveDate(true)}
               >
+                {saving ? <Spinner /> : null}
                 {saving ? t.savingDate : t.confirmDateChange}
               </Button>
             ) : (
@@ -878,6 +881,7 @@ export function ClientBookingManage({
                 disabled={saving || !context}
                 onClick={() => void reviewOrSaveDate(false)}
               >
+                {saving ? <Spinner /> : null}
                 {saving ? t.checkingNewTotal : t.reviewNewTotal}
               </Button>
             )}

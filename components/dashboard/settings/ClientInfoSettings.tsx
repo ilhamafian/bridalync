@@ -14,6 +14,7 @@ import {
 
 import { IconBadge, RowText, SettingsFeedback, SettingsSection, settingsRowClassName } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
@@ -305,6 +306,7 @@ export function ClientInfoSettings({
         onClick={() => void handleSave()}
         disabled={saving}
       >
+        {saving ? <Spinner /> : null}
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>

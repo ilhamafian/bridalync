@@ -7,6 +7,7 @@ import { BackButton } from "@/components/dashboard/BackButton";
 import { LocationMapPicker, MapsProvider } from "@/components/LocationMapPicker";
 import { SettingsFeedback, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Address } from "@/schemas/addressSchema";
@@ -228,6 +229,7 @@ export function BlockSlotsPage({
         </SettingsSection>
         <SettingsFeedback error={error} />
         <Button type="button" disabled={saving} onClick={() => void save()}>
+          {saving ? <Spinner /> : null}
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>

@@ -18,6 +18,7 @@ import { useStyleTerms } from "@/components/dashboard/StyleTermsProvider";
 import { SplitColumns } from "@/components/dashboard/SplitColumns";
 import { RowText, SettingsFeedback, SettingsSection } from "@/components/dashboard/settings/SettingsUi";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toDateKey } from "@/utils/booking/availability";
@@ -471,6 +472,7 @@ export function AddHotDatesPage({
                 (removing && alreadyHot === 0)
               }
             >
+              {saving ? <Spinner /> : null}
               {actionLabel}
             </Button>
           </>

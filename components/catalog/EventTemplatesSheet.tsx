@@ -7,6 +7,7 @@ import { CatalogRoleChoice } from "@/components/catalog/CatalogRoleChoice";
 import type { PackageItem } from "@/components/PackagesManager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
   SheetContent,
@@ -492,6 +493,7 @@ export function EventTemplatesSheet({
             disabled={selectedKeys.length === 0 || saving}
             onClick={() => void handleAddSelected()}
           >
+            {saving ? <Spinner /> : null}
             {saving
               ? "Adding…"
               : selectedKeys.length === 0

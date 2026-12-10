@@ -25,6 +25,7 @@ import {
   isValidPhoneNumber,
 } from "@/components/PhoneNumberInput";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -692,6 +693,7 @@ export function ProfileManager({
           onClick={handleSave}
           disabled={busy}
         >
+          {saving ? <Spinner /> : null}
           {saving ? "Saving…" : "Save profile"}
         </Button>
       </div>

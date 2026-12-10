@@ -54,6 +54,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Calendar } from "@/components/ui/calendar";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import {
@@ -798,6 +799,7 @@ export default function ClientPage() {
     }>
   >([]);
   const [readyByLoading, setReadyByLoading] = useState(false);
+  const [advancingStep, setAdvancingStep] = useState(false);
   const [readyByOpen, setReadyByOpen] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   const [readyBy, setReadyBy] = useState("");
@@ -2377,14 +2379,20 @@ export default function ClientPage() {
   }
 
   async function goToNextStep() {
+    if (advancingStep) return;
     if (
       step === "style" &&
       currentStyleSessionIndex >= sessions.length - 1 &&
       !slotMode &&
       hasStyleDurationOverride()
     ) {
-      const open = await confirmChosenStarts();
-      if (!open) return;
+      setAdvancingStep(true);
+      try {
+        const open = await confirmChosenStarts();
+        if (!open) return;
+      } finally {
+        setAdvancingStep(false);
+      }
     }
     stepDirectionRef.current = 1;
     if (step === "style" && currentStyleSessionIndex < sessions.length - 1) {
@@ -3229,6 +3237,7 @@ export default function ClientPage() {
                       size="lg"
                       className="bg-rose-800 text-white hover:bg-rose-800/90"
                       disabled={
+                        advancingStep ||
                         !allSessionsScheduled ||
                         !allDistancesReady ||
                         (!regionReady && !unservedRegion) ||
@@ -3237,6 +3246,12 @@ export default function ClientPage() {
                       }
                       onClick={handleDatetimeNext}
                     >
+                      {advancingStep ||
+                      !allDistancesReady ||
+                      unservedCheck.status === "loading" ||
+                      outOfStateCheck.status === "loading" ? (
+                        <Spinner />
+                      ) : null}
                       {t.next}
                       <ChevronRightIcon />
                     </Button>
@@ -3363,13 +3378,15 @@ export default function ClientPage() {
                     size="lg"
                     className="bg-rose-800 text-white hover:bg-rose-800/90"
                     disabled={
-                      currentStyleSessionIndex < sessions.length - 1
+                      advancingStep ||
+                      (currentStyleSessionIndex < sessions.length - 1
                         ? !currentStyleSession ||
                           !styleVariantBySessionKey[currentStyleSession.client_key]
-                        : !allSessionsStyled
+                        : !allSessionsStyled)
                     }
                     onClick={goToNextStep}
                   >
+                    {advancingStep ? <Spinner /> : null}
                     {t.next}
                     <ChevronRightIcon />
                   </Button>

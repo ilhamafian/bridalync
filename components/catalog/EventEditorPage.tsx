@@ -14,6 +14,7 @@ import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
 import { RegionPriceList } from "@/components/RegionPriceList";
 import { SortableList } from "@/components/SortableList";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -681,6 +682,7 @@ export function EventEditorPage({
         onClick={handleSave}
         disabled={saving}
       >
+        {saving ? <Spinner /> : null}
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>

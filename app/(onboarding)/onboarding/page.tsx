@@ -38,6 +38,7 @@ import { OnboardingProfilePhoto } from "@/components/onboarding/OnboardingProfil
 import { OnboardingStylesStep } from "@/components/onboarding/OnboardingStylesStep";
 import { PhoneNumberInput, isValidPhoneNumber, DEFAULT_COUNTRY_CODE } from "@/components/PhoneNumberInput";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
@@ -1194,6 +1195,7 @@ function OnboardingPageContent() {
                     else handleComplete();
                   }}
                 >
+                  {isSubmitting ? <Spinner /> : null}
                   {continueLabel}
                 </Button>
 

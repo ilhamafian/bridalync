@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -535,6 +536,7 @@ export function ReviewsManager({
               disabled={busy}
               onClick={() => void handleSave()}
             >
+              {saving ? <Spinner /> : null}
               {saving ? "Saving..." : draft.id ? "Save" : "Add review"}
             </Button>
           </SheetFooter>

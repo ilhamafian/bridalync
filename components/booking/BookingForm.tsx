@@ -17,6 +17,7 @@ import {
   PhoneNumberInput,
 } from "@/components/PhoneNumberInput";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -2665,6 +2666,7 @@ export function BookingForm({
           onClick={handleSave}
           disabled={saving}
         >
+          {saving ? <Spinner /> : null}
           {saving ? "Saving…" : editingId ? "Save changes" : "Create booking"}
         </Button>
       </div>
