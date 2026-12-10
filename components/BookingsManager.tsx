@@ -47,6 +47,7 @@ import {
   pendingPaymentAmountRm,
 } from "@/utils/booking/paymentVerification";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
+import { isBookingFinished } from "@/utils/dashboard";
 import { formatLocationAddress } from "@/utils/session";
 import {
   buildWhatsAppProfileUrl,
@@ -117,9 +118,9 @@ function matchesBookingFilter(
       return true;
     case "active":
       return (
-        booking.status !== "completed" &&
         booking.status !== "cancelled" &&
-        booking.status !== "failed"
+        booking.status !== "failed" &&
+        !isBookingFinished(booking)
       );
     case "requests":
       return booking.status === "requested";
@@ -135,7 +136,7 @@ function matchesBookingFilter(
     case "confirmed":
       return booking.status === "confirmed";
     case "completed":
-      return booking.status === "completed";
+      return isBookingFinished(booking);
     case "cancelled":
       return booking.status === "cancelled";
     default:

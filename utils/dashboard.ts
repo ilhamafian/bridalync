@@ -152,6 +152,45 @@ export function getScheduleStatus(input: {
   return "completed";
 }
 
+/**
+ * Bookings Home places on the schedule. Cancelled, failed, enquiries, open
+ * requests, and deposits still waiting on a receipt are left out.
+ */
+function isOnHomeSchedule(booking: SerializedBooking) {
+  return !(
+    booking.status === "cancelled" ||
+    booking.status === "failed" ||
+    booking.status === "enquiry" ||
+    booking.status === "requested" ||
+    (booking.status === "pending" &&
+      booking.depositVerificationStatus === "pending")
+  );
+}
+
+/**
+ * Work is finished when the booking is stored as completed, or when every
+ * remaining session has ended. Past confirmed bookings (including calendar
+ * imports, which stay `confirmed`) count; a later session keeps it open.
+ */
+export function isBookingFinished(
+  booking: SerializedBooking,
+  now = new Date()
+) {
+  if (booking.status === "completed") return true;
+  if (!isOnHomeSchedule(booking)) return false;
+
+  const activeSessions = booking.sessions.filter(
+    (session) => session.status !== "cancelled"
+  );
+  if (activeSessions.length === 0) return false;
+
+  return activeSessions.every((session) => {
+    if (session.status === "completed") return true;
+    const endsAt = combineDateAndTime(session.date, session.time_slot.endTime);
+    return now.getTime() > endsAt.getTime();
+  });
+}
+
 export function flattenScheduleItems(
   bookings: SerializedBooking[],
   now = new Date()
@@ -159,16 +198,7 @@ export function flattenScheduleItems(
   const items: ScheduleItem[] = [];
 
   for (const booking of bookings) {
-    if (
-      booking.status === "cancelled" ||
-      booking.status === "failed" ||
-      booking.status === "enquiry" ||
-      booking.status === "requested" ||
-      (booking.status === "pending" &&
-        booking.depositVerificationStatus === "pending")
-    ) {
-      continue;
-    }
+    if (!isOnHomeSchedule(booking)) continue;
 
     for (const session of booking.sessions) {
       if (session.status === "cancelled") continue;
