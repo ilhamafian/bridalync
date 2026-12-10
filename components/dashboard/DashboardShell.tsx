@@ -42,6 +42,7 @@ import { needsPaymentVerification } from "@/utils/booking/paymentVerification";
 import { toPendingPaymentItem } from "@/components/dashboard/HomePendingPaymentCard";
 import { bookingSessionsOverlap } from "@/utils/booking/availability";
 import { findTravelDayClashes } from "@/utils/booking/travelBuffer";
+import { buildProfilePreviewUrl } from "@/utils/appUrl";
 import { buildHotDateCatalog } from "@/utils/booking/hotDates";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import {
@@ -245,6 +246,11 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       <Section id="home" active={active}>
         <DashboardHome
           {...data.home}
+          previewUrl={
+            data.profile.initialProfile.username
+              ? buildProfilePreviewUrl(`/${data.profile.initialProfile.username}`)
+              : null
+          }
           scheduling={data.scheduling}
           requests={homeRequests}
           pendingPayments={homePendingPayments}

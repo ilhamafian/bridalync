@@ -68,10 +68,8 @@ function NavLink({
 }
 
 export function BottomNav({
-  profileUrl,
   profilePhotoUrl,
 }: {
-  profileUrl: string | null;
   profilePhotoUrl: string | null;
 }) {
   const pathname = usePathname();
@@ -94,7 +92,7 @@ export function BottomNav({
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
 
-        <AddActionSheet profileUrl={profileUrl}>
+        <AddActionSheet>
           <button
             type="button"
             className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/40 hover:text-foreground dark:hover:bg-white/10"

@@ -32,7 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BIO_MAX_LENGTH } from "@/schemas/bio";
 import { formatRoleList, getUserRoles, type UserRole } from "@/schemas/roleSchema";
-import { buildProfilePreviewUrl, formatAppHost } from "@/utils/appUrl";
+import { formatAppHost } from "@/utils/appUrl";
 import { compressImageFile } from "@/utils/image/compressClient";
 import { formatWhatsAppDisplay } from "@/utils/socialLinks";
 
@@ -171,9 +171,6 @@ export function ProfileManager({
 
   const busy = saving || uploading;
   const appHost = appUrl ? formatAppHost(appUrl) : "";
-  const previewUrl = profile.username
-    ? buildProfilePreviewUrl(`/${profile.username}`)
-    : null;
 
   async function handleWhatsAppButtonChange(next: boolean) {
     setWhatsAppButton(next);
@@ -420,21 +417,6 @@ export function ProfileManager({
       <SettingsSection
         title="Public profile"
         className="@4xl/main:col-start-1 @4xl/main:row-span-3 @4xl/main:row-start-2"
-        action={
-          previewUrl ? (
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className="text-primary hover:bg-white/40 dark:hover:bg-white/10"
-            >
-              <Link href={previewUrl}>
-                Preview profile
-                <IconChevronRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          ) : null
-        }
       >
         <SettingsCard >
           <div className="flex items-center gap-4">

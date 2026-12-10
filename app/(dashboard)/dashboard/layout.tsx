@@ -81,7 +81,7 @@ export default async function DashboardLayout({
               profilePhotoUrl={profilePhotoUrl}
             />
             <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
-              <SiteHeader />
+              <SiteHeader profileUrl={profileUrl} />
               <DashboardScrollArea>
                 <div className="@container/main flex flex-1 flex-col gap-2">
                   <div className="flex flex-col gap-4 pt-4 pb-28 md:gap-6 md:pt-8 md:pb-12">
@@ -91,7 +91,7 @@ export default async function DashboardLayout({
                   </div>
                 </div>
               </DashboardScrollArea>
-              <BottomNav profileUrl={profileUrl} profilePhotoUrl={profilePhotoUrl} />
+              <BottomNav profilePhotoUrl={profilePhotoUrl} />
             </div>
           </UnreadNotificationsProvider>
         </div>

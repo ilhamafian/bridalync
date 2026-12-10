@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { IconBrandWhatsapp } from "@tabler/icons-react";
+import { IconBrandWhatsapp, IconEye } from "@tabler/icons-react";
 
 import { useBookingsTravel } from "@/hooks/use-bookings-travel";
 
@@ -94,6 +94,7 @@ export function DashboardHome({
   upcoming,
   completed,
   activity,
+  previewUrl,
   scheduling = "slot",
   requests,
   pendingPayments,
@@ -102,6 +103,7 @@ export function DashboardHome({
   onBookingUpdated,
   onBookingsDeclined,
 }: DashboardHomeProps & {
+  previewUrl?: string | null;
   /** Drive rows are only loaded for ready-by scheduling. */
   scheduling?: SchedulingMode;
   /** Open booking requests (first 3) and the total; `null` or none hides the section. */
@@ -131,14 +133,27 @@ export function DashboardHome({
 
   return (
     <div className="flex flex-col gap-4 px-4 md:gap-6 md:px-8">
-      <section className="pr-24 md:pr-0">
-        <h2 className="text-xl font-semibold tracking-tight md:text-2xl">
-          {greeting}, {firstName}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          You have {upcomingThisWeek} upcoming booking
-          {upcomingThisWeek === 1 ? "" : "s"} this week.
-        </p>
+      <section className="flex flex-col gap-3">
+        <div className="pr-36 md:pr-0">
+          <h2 className="text-xl font-semibold tracking-tight md:text-2xl">
+            {greeting}, {firstName}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            You have {upcomingThisWeek} upcoming booking
+            {upcomingThisWeek === 1 ? "" : "s"} this week.
+          </p>
+        </div>
+        {previewUrl ? (
+          <div className="flex justify-end">
+            <Link
+              href={previewUrl}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/60 bg-white/30 px-3 text-xs font-medium text-muted-foreground backdrop-blur-sm transition-colors hover:bg-white/50 hover:text-foreground dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <IconEye className="size-3.5" aria-hidden />
+              <span>Preview profile</span>
+            </Link>
+          </div>
+        ) : null}
       </section>
 
       <div className="flex flex-col gap-4 md:gap-6 @5xl/main:grid @5xl/main:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/main:items-start @5xl/main:gap-8">
