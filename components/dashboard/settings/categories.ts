@@ -63,7 +63,7 @@ export const SETTINGS_CATEGORY_META: Record<
   },
   "time-slots": {
     label: "Working hours",
-    description: "When clients can start a booking, and the travel gap.",
+    description: "When clients can start a booking, and morning call charges.",
     icon: IconClock,
   },
   "travel-fee": {
