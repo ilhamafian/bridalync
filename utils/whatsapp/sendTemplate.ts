@@ -33,6 +33,34 @@ export function sanitizeTemplateParam(value: string) {
   return cleaned || "-";
 }
 
+const ENGLISH_LANGUAGE_FALLBACKS = ["en", "en_US", "en_GB"] as const;
+
+function candidateLanguages(primary: string): string[] {
+  const candidates = [primary];
+  if (
+    ENGLISH_LANGUAGE_FALLBACKS.includes(
+      primary as (typeof ENGLISH_LANGUAGE_FALLBACKS)[number]
+    )
+  ) {
+    for (const code of ENGLISH_LANGUAGE_FALLBACKS) {
+      if (!candidates.includes(code)) {
+        candidates.push(code);
+      }
+    }
+  }
+  return candidates;
+}
+
+function isMissingTemplateTranslationError(status: number, detail: string) {
+  if (status !== 404 && status !== 400) return false;
+  try {
+    const parsed = JSON.parse(detail) as { error?: { code?: number } };
+    return parsed.error?.code === 132001;
+  } catch {
+    return detail.includes("132001");
+  }
+}
+
 /**
  * Sends an approved Cloud API template. Skips (and logs) when the token,
  * phone number id, or client number is missing.
@@ -84,9 +112,12 @@ export async function sendWhatsAppTemplate(input: SendTemplateInput) {
     });
   }
 
-  const response = await fetch(
-    `https://graph.facebook.com/${graphVersion()}/${phoneNumberId}/messages`,
-    {
+  const languages = candidateLanguages(input.language ?? templateLanguage());
+  const url = `https://graph.facebook.com/${graphVersion()}/${phoneNumberId}/messages`;
+
+  for (let i = 0; i < languages.length; i += 1) {
+    const code = languages[i];
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -99,15 +130,20 @@ export async function sendWhatsAppTemplate(input: SendTemplateInput) {
         type: "template",
         template: {
           name: input.template,
-          language: { code: input.language ?? templateLanguage() },
+          language: { code },
           components,
         },
       }),
-    }
-  );
+    });
 
-  if (!response.ok) {
+    if (response.ok) return;
+
     const detail = await response.text();
+    const hasNext = i < languages.length - 1;
+    if (hasNext && isMissingTemplateTranslationError(response.status, detail)) {
+      continue;
+    }
+
     throw new Error(
       `[whatsapp] ${input.template} failed (${response.status}): ${detail}`
     );
