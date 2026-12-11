@@ -25,7 +25,6 @@ import type {
   PackageWalkInMode,
 } from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import type { RegionId } from "@/schemas/settingSchema";
 import {
@@ -70,7 +69,7 @@ const WALK_IN_OPTIONS: {
   },
 ];
 
-type SessionRow = { id: string; name: string; duration: string };
+type SessionRow = { id: string; name: string };
 
 type EventFormState = {
   name: string;
@@ -79,7 +78,6 @@ type EventFormState = {
   deposit: string;
   depositType: DepositType;
   regionPrices: RegionPriceInputs;
-  duration: string;
   sessions: SessionRow[];
   dayMode: PackageDayMode;
   walkInMode: PackageWalkInMode;
@@ -87,18 +85,6 @@ type EventFormState = {
 
 function createRowId() {
   return crypto.randomUUID();
-}
-
-function minutesToHoursInput(minutes: number) {
-  return Number((minutes / 60).toFixed(2)).toString();
-}
-
-function parseHoursToMinutes(value: string) {
-  const hours = Number(value);
-  if (!Number.isFinite(hours)) return null;
-  const minutes = Math.round(hours * 60);
-  if (minutes < 15 || minutes > 12 * 60) return null;
-  return minutes;
 }
 
 function toForm(pkg: PackageItem | null): EventFormState {
@@ -110,8 +96,7 @@ function toForm(pkg: PackageItem | null): EventFormState {
       deposit: "",
       depositType: "fixed",
       regionPrices: {},
-      duration: "2",
-      sessions: [{ id: createRowId(), name: "", duration: "" }],
+      sessions: [{ id: createRowId(), name: "" }],
       dayMode: "same_day",
       walkInMode: "default",
     };
@@ -123,17 +108,9 @@ function toForm(pkg: PackageItem | null): EventFormState {
     deposit: pkg.deposit?.toString() ?? "",
     depositType: pkg.deposit_type ?? "fixed",
     regionPrices: toRegionPriceInputs(pkg.region_prices),
-    duration:
-      pkg.duration_minutes != null
-        ? minutesToHoursInput(pkg.duration_minutes)
-        : "2",
     sessions: getEventSessions(pkg).map((session) => ({
       id: createRowId(),
       name: session.name,
-      duration:
-        session.duration_minutes != null
-          ? minutesToHoursInput(session.duration_minutes)
-          : "",
     })),
     dayMode: getEventDayMode(pkg),
     walkInMode: pkg.walk_in_mode ?? "default",
@@ -160,7 +137,6 @@ export function EventEditorPage({
   unservedRegions,
   styleTerms,
   roles = [],
-  scheduling = "slot",
   onSaved,
 }: {
   pkg: PackageItem | null;
@@ -179,8 +155,6 @@ export function EventEditorPage({
   styleTerms: StyleTerms;
   /** Account roles. Two roles require a choice on this event. */
   roles?: readonly UserRole[];
-  /** Duration is only used when clients book by ready-by time. */
-  scheduling?: SchedulingMode;
   onSaved: (saved: PackageItem) => void;
 }) {
   const seed = pkg ?? draft;
@@ -188,9 +162,6 @@ export function EventEditorPage({
   const [eventRole, setEventRole] = useState<UserRole | null>(
     seed?.role ?? (roles.length === 1 ? roles[0]! : null)
   );
-  const effectiveRole = eventRole ?? (roles.length === 1 ? roles[0] : undefined);
-  const showDuration =
-    scheduling === "dynamic" && effectiveRole === "brideassistant";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -237,25 +208,6 @@ export function EventEditorPage({
       return;
     }
 
-    const duration = parseHoursToMinutes(form.duration);
-    const durationValid = duration !== null;
-    if (showDuration && !durationValid) {
-      setError("Enter a duration between 0.25 and 12 hours.");
-      return;
-    }
-    const sessionDurations = form.sessions.map((session) => {
-      const trimmed = session.duration.trim();
-      if (!trimmed) return undefined;
-      return parseHoursToMinutes(trimmed);
-    });
-    if (
-      showDuration &&
-      sessionDurations.some((minutes) => minutes === null)
-    ) {
-      setError("Each session duration must be between 0.25 and 12 hours.");
-      return;
-    }
-
     const deposit = parseDepositInput(form.deposit, form.depositType);
     if (deposit === null) {
       setError(
@@ -273,16 +225,9 @@ export function EventEditorPage({
       region_prices: regionPrices,
       deposit,
       deposit_type: form.depositType,
-      ...((showDuration || pkg?.duration_minutes != null) &&
-      durationValid
-        ? { duration_minutes: duration }
-        : {}),
       sessions: sessionNames.map((sessionName, index) => ({
         name: sessionName,
         order: index,
-        ...(typeof sessionDurations[index] === "number"
-          ? { duration_minutes: sessionDurations[index] }
-          : {}),
       })),
       day_mode: form.dayMode,
       walk_in_mode: form.walkInMode,
@@ -371,7 +316,7 @@ export function EventEditorPage({
                 ...current,
                 sessions: [
                   ...current.sessions,
-                  { id: createRowId(), name: "", duration: "" },
+                  { id: createRowId(), name: "" },
                 ],
               }))
             }
@@ -382,31 +327,6 @@ export function EventEditorPage({
         }
       >
         <SettingsCard >
-          {showDuration ? (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="event-duration">Duration (hours)</Label>
-            <Input
-              id="event-duration"
-              className={inputClassName}
-              type="number"
-              inputMode="decimal"
-              min="0.25"
-              max="12"
-              step="0.5"
-              value={form.duration}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  duration: event.target.value,
-                }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              How long each session takes. A session below can use its own
-              duration. Travel time is separate.
-            </p>
-          </div>
-          ) : null}
           <SortableList
             items={form.sessions}
             getItemId={(session) => session.id}
@@ -440,29 +360,6 @@ export function EventEditorPage({
                   }
                   aria-label={`Session ${index + 1} name`}
                 />
-                {showDuration && form.sessions.length > 1 ? (
-                  <Input
-                    className={cn(inputClassName, "sm:w-36")}
-                    type="number"
-                    inputMode="decimal"
-                    min="0.25"
-                    max="12"
-                    step="0.5"
-                    value={session.duration}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        sessions: current.sessions.map((item) =>
-                          item.id === session.id
-                            ? { ...item, duration: event.target.value }
-                            : item
-                        ),
-                      }))
-                    }
-                    placeholder={form.duration || "Hours"}
-                    aria-label={`Session ${index + 1} duration in hours`}
-                  />
-                ) : null}
                 <Button
                   type="button"
                   variant="ghost"

@@ -20,7 +20,6 @@ import { StyleImagePicker } from "@/components/catalog/StyleImagePicker";
 import { cn } from "@/lib/utils";
 import type { DepositType } from "@/schemas/packageSchema";
 import type { UserRole } from "@/schemas/roleSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import { usesLooks } from "@/utils/styleTerms";
 import { EVENTS_SETTINGS_HREF } from "@/utils/dashboardShell";
@@ -39,7 +38,6 @@ type VariantRow = {
   deposit: string;
   depositType: DepositType;
   extraPrice: string;
-  duration: string;
   image_urls: string[];
 };
 
@@ -55,7 +53,6 @@ function emptyVariant(): VariantRow {
     deposit: "",
     depositType: "fixed",
     extraPrice: "",
-    duration: "",
     image_urls: [],
   };
 }
@@ -69,7 +66,6 @@ function toRows(style: StyleItem | null): VariantRow[] {
     deposit: variant.deposit.toString(),
     depositType: variant.deposit_type ?? "fixed",
     extraPrice: variant.event_extra_price ? variant.event_extra_price.toString() : "",
-    duration: variant.duration_minutes?.toString() ?? "",
     image_urls: variant.image_urls,
   }));
 }
@@ -83,7 +79,6 @@ export function StyleEditorPage({
   chargeBy,
   styleTerms,
   roles = [],
-  scheduling = "slot",
   styleImages = [],
   usedImageUrls,
   onSaved,
@@ -99,8 +94,6 @@ export function StyleEditorPage({
   chargeBy: "package" | "style";
   styleTerms: StyleTerms;
   roles?: readonly UserRole[];
-  /** Duration is only used when clients book by ready-by time. */
-  scheduling?: SchedulingMode;
   styleImages?: StyleImageItem[];
   usedImageUrls?: Set<string>;
   onSaved: (saved: StyleItem) => void;
@@ -167,23 +160,6 @@ export function StyleEditorPage({
         setError(`Enter a valid extra charge for ${variant.name.trim()}.`);
         return;
       }
-      const durationText = variant.duration.trim();
-      let durationMinutes: number | undefined;
-      if (durationText) {
-        const minutes = Number(durationText);
-        const durationValid =
-          Number.isInteger(minutes) && minutes >= 15 && minutes <= 12 * 60;
-        if (!durationValid) {
-          if (scheduling === "dynamic") {
-            setError(
-              `Enter a duration between 15 and 720 minutes for ${variant.name.trim()}.`
-            );
-            return;
-          }
-        } else {
-          durationMinutes = minutes;
-        }
-      }
       payloadVariants.push({
         name: variant.name.trim(),
         order: index,
@@ -191,7 +167,6 @@ export function StyleEditorPage({
         deposit: deposit ?? 0,
         deposit_type: variant.depositType,
         event_extra_price: Math.round(extraPrice),
-        ...(durationMinutes != null ? { duration_minutes: durationMinutes } : {}),
         ...(styleTerms.kind === "look"
           ? { image_urls: variant.image_urls }
           : { image_url: variant.image_urls[0] }),
@@ -389,28 +364,6 @@ export function StyleEditorPage({
                   <ProcessingFeeHint amountRm={variant.extraPrice} includeFixed={false} />
                 </div>
               )}
-
-              {scheduling === "dynamic" ? (
-              <div className="flex flex-col gap-1.5">
-                <Label>Duration (minutes, optional)</Label>
-                <Input
-                  className={inputClassName}
-                  type="number"
-                  min="15"
-                  max="720"
-                  step="15"
-                  value={variant.duration}
-                  onChange={(event) =>
-                    updateVariant(variant.id, { duration: event.target.value })
-                  }
-                  placeholder="Event duration"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Replaces the event duration when a client picks this{" "}
-                  {styleTerms.one}. Leave blank to keep the event duration.
-                </p>
-              </div>
-              ) : null}
 
               <StyleImagePicker
                 value={variant.image_urls}

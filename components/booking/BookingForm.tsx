@@ -60,7 +60,6 @@ import type {
   RegionPrices,
   TimeSlot,
 } from "@/schemas/settingSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import { useRegionQuote, useVenueRegions } from "@/hooks/use-venue-regions";
 import { formatLocationAddress } from "@/utils/session";
 import {
@@ -122,7 +121,6 @@ import {
   sortTimeSlots,
   toggleConsecutiveSlot,
 } from "@/utils/booking/slots";
-import { clockFromDuration } from "@/utils/booking/schedule";
 import {
   calculateTravelFeeRm,
   type TravelDistanceRate,
@@ -198,8 +196,6 @@ export type BookingFormCatalog = {
   addOns: AddOnCatalogItem[];
   chargeBy: "package" | "style";
   timeSlots: TimeSlot[];
-  /** Ready-by scheduling, or listed time slots. Missing means slots. */
-  scheduling?: SchedulingMode;
   morningCall?: MorningCallSetting | null;
   /** Null when the travel fee is turned off in Settings. */
   travel: BookingFormTravel | null;
@@ -560,7 +556,6 @@ export function BookingForm({
   addOns,
   chargeBy,
   timeSlots,
-  scheduling = "slot",
   morningCall,
   travel,
   baseLocation,
@@ -607,8 +602,6 @@ export function BookingForm({
     !isImported &&
     booking.packageIds.length > 0 &&
     sameIds(form.packageIds, booking.packageIds);
-  /** Listed slots for slot accounts and for bookings made before multi-session events. */
-  const listedSlots = scheduling !== "dynamic" || isLegacy;
   const selectedEvent =
     !isLegacy && form.packageIds.length === 1
       ? packages.find((pkg) => pkg._id === form.packageIds[0]) ?? null
@@ -1224,77 +1217,6 @@ export function BookingForm({
     () => new Set(occupancy?.blockedDates ?? []),
     [occupancy]
   );
-  const [openStarts, setOpenStarts] = useState<
-    Record<string, Array<{ time: string; travel: "ok" | "tight" | "unknown" }>>
-  >({});
-  const [startMinutes, setStartMinutes] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    if (listedSlots || isOthers || form.packageIds.length !== 1) return;
-    const eventId = form.packageIds[0];
-    let cancelled = false;
-    void (async () => {
-      const times: Record<
-        string,
-        Array<{ time: string; travel: "ok" | "tight" | "unknown" }>
-      > = {};
-      const minutes: Record<string, number> = {};
-      for (const session of form.sessions) {
-        if (!session.date) continue;
-        const response = await fetch("/api/dashboard/availability", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            eventId,
-            sessionOrder: session.order,
-            ...(session.styleId ? { styleId: session.styleId } : {}),
-            date: session.date,
-            ...(session.walk_in
-              ? { walkIn: true }
-              : session.location
-                ? { location: session.location }
-                : {}),
-            ...(editingId ? { excludeBookingId: editingId } : {}),
-            ownSessions: form.sessions.flatMap((other) => {
-              if (other.client_key === session.client_key || !other.date) return [];
-              const start = other.time_slots[0]?.startTime;
-              if (!start) return [];
-              return [
-                {
-                  date: other.date,
-                  startTime: start,
-                  sessionOrder: other.order,
-                  ...(other.styleId ? { styleId: other.styleId } : {}),
-                  ...(other.walk_in
-                    ? { walkIn: true }
-                    : other.location
-                      ? { location: other.location }
-                      : {}),
-                },
-              ];
-            }),
-          }),
-        });
-        if (!response.ok || cancelled) continue;
-        const data = (await response.json()) as {
-          durationMinutes?: number;
-          starts?: Array<{ time: string; travel: "ok" | "tight" | "unknown" }>;
-        };
-        times[session.client_key] = data.starts ?? [];
-        if (typeof data.durationMinutes === "number") {
-          minutes[session.client_key] = data.durationMinutes;
-        }
-      }
-      if (!cancelled) {
-        setOpenStarts(times);
-        setStartMinutes(minutes);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [editingId, form.packageIds, form.sessions, isOthers, listedSlots]);
-
   /** Why a slot can't be booked on `dateKey`, or null when it's free. */
   function getSlotConflict(dateKey: string, slot: TimeSlot): string | null {
     if (!dateKey) return null;
@@ -2213,7 +2135,7 @@ export function BookingForm({
                     />
                   </Field>
                 </div>
-              ) : listedSlots ? (
+              ) : (
               <Field label="Time slots">
                 <div className="grid grid-cols-2 gap-2">
                   {availableTimeSlots.map((slot) => {
@@ -2256,60 +2178,6 @@ export function BookingForm({
                       : "Pick neighbouring slots to book a longer session."
                     : "Pick one time slot. Ready by is a separate time."}
                 </p>
-              </Field>
-              ) : (
-              <Field label="Start time">
-                <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
-                  {(openStarts[session.client_key] ?? []).map((start) => {
-                    const selected = session.time_slots[0]?.startTime === start.time;
-                    return (
-                      <Button
-                        key={start.time}
-                        type="button"
-                        size="sm"
-                        variant={selected ? "default" : "outline"}
-                        aria-pressed={selected}
-                        onClick={() => {
-                          if (selected) {
-                            updateSession(session.client_key, { time_slots: [] });
-                            return;
-                          }
-                          const clock = clockFromDuration(
-                            start.time,
-                            startMinutes[session.client_key] ?? 120
-                          );
-                          updateSession(session.client_key, {
-                            time_slots: [
-                              { startTime: clock.startTime, endTime: clock.endTime },
-                            ],
-                          });
-                        }}
-                      >
-                        {start.time}
-                      </Button>
-                    );
-                  })}
-                </div>
-                {session.date && (openStarts[session.client_key] ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No start times on this date.
-                  </p>
-                ) : null}
-                {(openStarts[session.client_key] ?? []).find(
-                  (start) => start.time === session.time_slots[0]?.startTime
-                )?.travel === "tight" ||
-                (openStarts[session.client_key] ?? []).find(
-                  (start) => start.time === session.time_slots[0]?.startTime
-                )?.travel === "unknown" ? (
-                  <p className="text-xs text-muted-foreground">
-                    Travel to this time may be tight. You can still save it.
-                  </p>
-                ) : null}
-                {session.date && blockedDateKeys.has(session.date) ? (
-                  <p className="text-xs text-destructive">
-                    This date is blocked. Pick another date or unblock it first.
-                  </p>
-                ) : null}
               </Field>
               )}
               {isOthers && session.date && blockedDateKeys.has(session.date) ? (

@@ -84,7 +84,7 @@ export async function POST(
         await assertSessionsAvailable(
           userId,
           booking.sessions.filter((session) => session.status !== "cancelled"),
-          { travelPolicy: "warn", applyTravelBuffers: true }
+          { applyTravelBuffers: true }
         );
       } catch (error) {
         if (error instanceof ScheduleRejectedError) {

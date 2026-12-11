@@ -3,8 +3,13 @@ import { isSameDay } from "date-fns";
 import type { Address } from "@/schemas/addressSchema";
 import type { SessionForm } from "@/schemas/sessionSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
-import { parseClock } from "@/utils/booking/schedule";
 import { getSlotIndexRange } from "@/utils/booking/slots";
+
+function parseClock(value: string): number {
+  const [hours, minutes] = value.split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return 0;
+  return hours * 60 + minutes;
+}
 
 export type TravelSessionInput = Pick<
   SessionForm,

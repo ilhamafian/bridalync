@@ -64,14 +64,12 @@ import { usesLooks } from "@/utils/styleTerms";
 import {
   getDefaultTimeSlots,
   hasManualTransferDetails,
-  DEFAULT_SCHEDULE_INTERVAL,
   type AccommodationProvider,
   type MorningCallSetting,
   type NavigationApp,
   type PaymentMethod,
   type RegionId,
   type RegionPrices,
-  type ScheduleSetting,
   type TimeSlot,
   type TravelMode,
   type TravelRegionMode,
@@ -87,8 +85,6 @@ import {
   REVIEW_REQUEST_TEMPLATE_MAX_LENGTH,
 } from "@/utils/booking/messages";
 import { DEFAULT_MORNING_CALL_BEFORE } from "@/utils/booking/morningCall";
-import { deriveSchedule } from "@/utils/booking/schedule";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import type { SettingsCategory } from "@/utils/dashboardShell";
 
 export type SettingsItem = {
@@ -124,7 +120,6 @@ export type SettingsItem = {
     terms_and_conditions: string;
   };
   time_slots: TimeSlot[];
-  schedule?: ScheduleSetting | null;
   morning_call?: MorningCallSetting | null;
   messages: { review_request?: string; payment_link?: string };
   client_info: ClientInfoSetting;
@@ -313,7 +308,6 @@ export function SettingsManager({
   onChargeByChange,
   onTravelChange,
   onPaymentMethodChange,
-  scheduling = "slot",
 }: {
   category: SettingsCategory | null;
   initialSettings: SettingsItem;
@@ -325,8 +319,6 @@ export function SettingsManager({
   onChargeByChange?: (chargeBy: SettingsItem["charge_by"]) => void;
   onTravelChange?: (travel: SettingsItem["travel"]) => void;
   onPaymentMethodChange?: (method: PaymentMethod) => void;
-  /** Ready-by scheduling edits working hours. Slot accounts edit listed times. */
-  scheduling?: SchedulingMode;
 }) {
   const styleTerms = useStyleTerms();
   const [settings, setSettings] = useState(initialSettings);
@@ -367,12 +359,6 @@ export function SettingsManager({
   const [terms, setTerms] = useState(
     initialSettings.invoice.terms_and_conditions
   );
-  const openingSchedule =
-    initialSettings.schedule ?? deriveSchedule(initialSettings.time_slots);
-  const [workStart, setWorkStart] = useState(openingSchedule.start);
-  const [workEnd, setWorkEnd] = useState(openingSchedule.end);
-  const workStartRef = useRef(openingSchedule.start);
-  const workEndRef = useRef(openingSchedule.end);
   const [hoursVersion, setHoursVersion] = useState(0);
   const [timeSlots, setTimeSlots] = useState<TimeSlotDraft[]>(() =>
     initialSettings.time_slots.map((slot, index) =>
@@ -382,15 +368,6 @@ export function SettingsManager({
   const [timeSlotsVersion, setTimeSlotsVersion] = useState(0);
   const addedSlotCount = useRef(0);
   const timeSlotsRef = useRef(timeSlots);
-  const [travelBufferMinutes, setTravelBufferMinutes] = useState(
-    String(openingSchedule.travel_buffer_minutes)
-  );
-  const [sessionDurationHours, setSessionDurationHours] = useState(() => {
-    const minutes = initialSettings.schedule?.session_duration_minutes ?? 120;
-    return Number((minutes / 60).toFixed(2)).toString();
-  });
-  const showWorkingHoursDuration =
-    savedRoles.length === 0 || savedRoles.some((role) => role !== "brideassistant");
   const [morningCallEnabled, setMorningCallEnabled] = useState(
     initialSettings.morning_call?.enabled ?? false
   );
@@ -484,16 +461,6 @@ export function SettingsManager({
     );
   }
 
-  function commitWorkStart(value: string) {
-    workStartRef.current = value;
-    setWorkStart(value);
-  }
-
-  function commitWorkEnd(value: string) {
-    workEndRef.current = value;
-    setWorkEnd(value);
-  }
-
   function commitMorningCallBefore(value: string) {
     morningCallBeforeRef.current = value;
     setMorningCallBefore(value);
@@ -518,10 +485,6 @@ export function SettingsManager({
     setCompanyReg(next.invoice.company_registration_number ?? "");
     setCompanyLogo(next.invoice.company_logo ?? "");
     setTerms(next.invoice.terms_and_conditions);
-    const nextSchedule = next.schedule ?? deriveSchedule(next.time_slots);
-    commitWorkStart(nextSchedule.start);
-    commitWorkEnd(nextSchedule.end);
-    setTravelBufferMinutes(String(nextSchedule.travel_buffer_minutes));
     setHoursVersion((version) => version + 1);
     const nextSlots = next.time_slots.map((slot, index) =>
       timeSlotDraft(slot, `slot-${index}`)
@@ -805,97 +768,30 @@ export function SettingsManager({
 
   async function saveTimeSlots() {
     const morningCallBeforeValue = morningCallBeforeRef.current;
-    if (scheduling !== "dynamic") {
-      const slots = timeSlotsRef.current;
-      if (slots.length === 0) {
-        setSectionError((current) => ({
-          ...current,
-          time_slots: "Add at least one time slot.",
-        }));
-        return;
-      }
-      for (const slot of slots) {
-        if (!slot.startTime || !slot.endTime) {
-          setSectionError((current) => ({
-            ...current,
-            time_slots: "Each slot needs a start and end time.",
-          }));
-          return;
-        }
-        if (slot.startTime >= slot.endTime) {
-          setSectionError((current) => ({
-            ...current,
-            time_slots: "End time must be after start time.",
-          }));
-          return;
-        }
-      }
-      const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
-      if (morningCallEnabled) {
-        if (!morningCallBeforeValue) {
-          setSectionError((current) => ({
-            ...current,
-            time_slots: "Pick the morning call time.",
-          }));
-          return;
-        }
-        if (!Number.isFinite(price) || price <= 0) {
-          setSectionError((current) => ({
-            ...current,
-            time_slots: "Enter a morning call charge above RM 0.",
-          }));
-          return;
-        }
-      }
-      const saved = await patchSettings("time_slots", {
-        time_slots: slots.map(({ startTime, endTime }) => ({
-          startTime,
-          endTime,
-        })),
-        morning_call: {
-          enabled: morningCallEnabled,
-          before: morningCallBeforeValue || DEFAULT_MORNING_CALL_BEFORE,
-          price: Number.isFinite(price) && price > 0 ? price : 0,
-          show_price: morningCallShowPrice,
-        },
-      });
-      if (saved) router.refresh();
-      return;
-    }
-
-    const start = workStartRef.current;
-    const end = workEndRef.current;
-    if (!start || !end || start >= end) {
+    const slots = timeSlotsRef.current;
+    if (slots.length === 0) {
       setSectionError((current) => ({
         ...current,
-        time_slots: "End time must be after the start of working hours.",
+        time_slots: "Add at least one time slot.",
       }));
       return;
     }
-    const buffer = Number(travelBufferMinutes);
-    if (!Number.isInteger(buffer) || buffer < 0) {
-      setSectionError((current) => ({
-        ...current,
-        time_slots: "Enter a travel gap in whole minutes.",
-      }));
-      return;
-    }
-
-    let sessionDurationMinutes: number | undefined =
-      settings.schedule?.session_duration_minutes;
-    if (showWorkingHoursDuration) {
-      const hours = Number(sessionDurationHours);
-      const minutes = Math.round(hours * 60);
-      if (!Number.isFinite(hours) || minutes < 15 || minutes > 12 * 60) {
+    for (const slot of slots) {
+      if (!slot.startTime || !slot.endTime) {
         setSectionError((current) => ({
           ...current,
-          time_slots: "Enter a session duration between 0.25 and 12 hours.",
+          time_slots: "Each slot needs a start and end time.",
         }));
         return;
       }
-      sessionDurationMinutes = minutes;
+      if (slot.startTime >= slot.endTime) {
+        setSectionError((current) => ({
+          ...current,
+          time_slots: "End time must be after start time.",
+        }));
+        return;
+      }
     }
-
     const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
     if (morningCallEnabled) {
       if (!morningCallBeforeValue) {
@@ -913,17 +809,11 @@ export function SettingsManager({
         return;
       }
     }
-
     const saved = await patchSettings("time_slots", {
-      schedule: {
-        start,
-        end,
-        interval_minutes: DEFAULT_SCHEDULE_INTERVAL,
-        travel_buffer_minutes: buffer,
-        ...(sessionDurationMinutes != null
-          ? { session_duration_minutes: sessionDurationMinutes }
-          : {}),
-      },
+      time_slots: slots.map(({ startTime, endTime }) => ({
+        startTime,
+        endTime,
+      })),
       morning_call: {
         enabled: morningCallEnabled,
         before: morningCallBeforeValue || DEFAULT_MORNING_CALL_BEFORE,
@@ -1503,70 +1393,6 @@ export function SettingsManager({
         saving={savingSection === "time_slots"}
         onSave={saveTimeSlots}
       >
-        {scheduling === "dynamic" ? (
-        <SettingsSection title="Working hours">
-          <SettingsCard>
-            <p className="text-xs text-muted-foreground">
-              Clients pick a ready-by time inside these hours. Sessions must
-              finish in time for you to get back home by the end time.
-            </p>
-            <Field label="From">
-              <TimeField
-                key={`start-${hoursVersion}`}
-                className={inputClassName}
-                defaultValue={workStart}
-                ariaLabel="Working hours start"
-                onValueChange={commitWorkStart}
-              />
-            </Field>
-            <Field label="Until">
-              <TimeField
-                key={`end-${hoursVersion}`}
-                className={inputClassName}
-                defaultValue={workEnd}
-                ariaLabel="Working hours end"
-                onValueChange={commitWorkEnd}
-              />
-            </Field>
-          </SettingsCard>
-          {showWorkingHoursDuration ? (
-            <SettingsCard>
-              <Field label="Session duration (hours)">
-                <Input
-                  className={inputClassName}
-                  type="number"
-                  inputMode="decimal"
-                  min="0.25"
-                  max="12"
-                  step="0.5"
-                  value={sessionDurationHours}
-                  onChange={(event) => setSessionDurationHours(event.target.value)}
-                  placeholder="2"
-                />
-              </Field>
-              <p className="text-xs text-muted-foreground">
-                How long each session takes. Applied to every session.
-              </p>
-            </SettingsCard>
-          ) : null}
-          <SettingsCard>
-            <Field label="Travel gap (minutes)">
-              <Input
-                className={inputClassName}
-                type="number"
-                min="0"
-                step="1"
-                value={travelBufferMinutes}
-                onChange={(event) => setTravelBufferMinutes(event.target.value)}
-                placeholder="30"
-              />
-            </Field>
-            <p className="text-xs text-muted-foreground">
-              Added to the drive between two locations. A request can still come in when the drive uses part of this gap. A drive that runs past the next start is not offered.
-            </p>
-          </SettingsCard>
-        </SettingsSection>
-        ) : (
         <SettingsSection title="Slots">
           <SettingsList>
             {timeSlots.map((slot, index) => (
@@ -1628,7 +1454,6 @@ export function SettingsManager({
             </button>
           </SettingsList>
         </SettingsSection>
-        )}
 
         <SettingsSection title="Morning call">
           <SettingsList >
@@ -1671,13 +1496,11 @@ export function SettingsManager({
                 includeFixed={false}
               />
               <p className="text-xs text-muted-foreground">
-                {scheduling === "dynamic"
-                  ? "Charged when a session starts before this time. The charge is always included in the booking total."
-                  : morningCallSlots.length > 0
-                    ? `Charged on your ${morningCallSlots
-                        .map((slot) => `${slot.startTime} - ${slot.endTime}`)
-                        .join(", ")} slot${morningCallSlots.length === 1 ? "" : "s"}. The charge is always included in the booking total.`
-                    : "None of your slots start before this time. The charge is always included in the booking total."}
+                {morningCallSlots.length > 0
+                  ? `Charged on your ${morningCallSlots
+                      .map((slot) => `${slot.startTime} - ${slot.endTime}`)
+                      .join(", ")} slot${morningCallSlots.length === 1 ? "" : "s"}. The charge is always included in the booking total.`
+                  : "None of your slots start before this time. The charge is always included in the booking total."}
               </p>
               <div className="mt-3">
                 <p className="mb-2 text-sm font-medium text-foreground">

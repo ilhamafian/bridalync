@@ -17,7 +17,6 @@ export type SerializedBooking = {
   customEvent?: NonNullable<Booking["customEvent"]>;
   customAddOns?: NonNullable<Booking["customAddOns"]>;
   dayMode?: Booking["dayMode"];
-  scheduleWarnings?: Booking["scheduleWarnings"];
   addOnIds: string[];
   sessions: Array<{
     status: Booking["sessions"][number]["status"];
@@ -29,8 +28,6 @@ export type SerializedBooking = {
     date: string;
     time_slot: Booking["sessions"][number]["time_slot"];
     slot_count?: number;
-    duration_minutes?: number;
-    ends_next_day?: boolean;
     ready_by?: string;
     location?: Booking["sessions"][number]["location"];
     /** Client comes to the stylist's saved place. */
@@ -90,17 +87,10 @@ export function serializeBooking(
       ? { customAddOns: booking.customAddOns }
       : {}),
     ...(booking.dayMode ? { dayMode: booking.dayMode } : {}),
-    ...(booking.scheduleWarnings?.length
-      ? { scheduleWarnings: booking.scheduleWarnings }
-      : {}),
     addOnIds: booking.addOnIds,
     sessions: booking.sessions.map((session) => ({
       ...session,
       date: toIsoDate(session.date as Date | string) ?? new Date().toISOString(),
-      ...(session.duration_minutes != null
-        ? { duration_minutes: session.duration_minutes }
-        : {}),
-      ...(session.ends_next_day ? { ends_next_day: true } : {}),
     })),
     invoice: booking.invoice,
     paymentOption: booking.paymentOption,

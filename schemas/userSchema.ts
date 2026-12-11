@@ -105,10 +105,6 @@ export function isSocialLinkShown(
   return links?.[key] !== false;
 }
 
-/** Which scheduler this account uses. Missing means the listed time slots. */
-export const schedulingModeSchema = z.enum(["dynamic", "slot"]);
-export type SchedulingMode = z.infer<typeof schedulingModeSchema>;
-
 export const userSchema = z.object({
   _id: objectIdSchema.optional(),
   email: z.email(),
@@ -143,11 +139,6 @@ export const userSchema = z.object({
   notifications_seen_at: z.coerce.date().optional(),
   /** Notification ids read individually after `notifications_seen_at`. */
   notifications_read_ids: z.array(z.string()).optional(),
-  /**
-   * `dynamic` is ready-by scheduling. Missing or `slot` keeps listed time slots.
-   * Set in the database; profile and onboarding cannot change it.
-   */
-  scheduling: schedulingModeSchema.nullish(),
   created_at: z.coerce.date().optional(),
   updated_at: z.coerce.date().optional(),
 });
@@ -161,7 +152,7 @@ export const signupUserSchema = userSchema.pick({
 });
 // What profile update accepts (all optional except what you require)
 export const updateUserSchema = userSchema
-  .omit({ email: true, password: true, onboarding: true, scheduling: true })
+  .omit({ email: true, password: true, onboarding: true })
   .extend({
     // Zod 4 applies .default() even inside .partial(), which would reset
     // these on every partial update.

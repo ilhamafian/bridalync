@@ -198,45 +198,6 @@ export const timeSlotSchema = clockRangeSchema.refine(
   }
 );
 
-/** Service length in minutes. Separate from the travel buffer. */
-export const DURATION_MINUTES_MIN = 15;
-export const DURATION_MINUTES_MAX = 12 * 60;
-export const durationMinutesSchema = z
-  .number()
-  .int()
-  .min(DURATION_MINUTES_MIN)
-  .max(DURATION_MINUTES_MAX);
-
-export const SCHEDULE_INTERVALS = [5, 10, 15, 30, 60] as const;
-export const scheduleIntervalSchema = z.union([
-  z.literal(5),
-  z.literal(10),
-  z.literal(15),
-  z.literal(30),
-  z.literal(60),
-]);
-export const DEFAULT_SCHEDULE_INTERVAL = 30;
-export const DEFAULT_TRAVEL_BUFFER_MINUTES = 30;
-export const DEFAULT_DURATION_MINUTES = 120;
-
-export const scheduleSettingSchema = z
-  .object({
-    start: timeOfDaySchema,
-    end: timeOfDaySchema,
-    interval_minutes: scheduleIntervalSchema,
-    /** Added to the drive between two locations. Missing on old settings = 30 when derived. */
-    travel_buffer_minutes: z.number().int().min(0).max(24 * 60),
-    /** Default session length for non-bride-assistant roles. Missing = usual slot length / 120 min. */
-    session_duration_minutes: durationMinutesSchema.optional(),
-  })
-  .refine(({ start, end }) => start < end, {
-    message: "End time must be after start time",
-    path: ["end"],
-  });
-
-export type ScheduleSetting = z.infer<typeof scheduleSettingSchema>;
-export type ScheduleInterval = z.infer<typeof scheduleIntervalSchema>;
-
 export const MUA_TIME_SLOTS = [
   { startTime: "06:00", endTime: "08:00" },
   { startTime: "10:00", endTime: "12:00" },
@@ -294,11 +255,6 @@ export const settingSchema = z.object({
   payment: paymentSettingSchema.default(() => paymentSettingSchema.parse({})),
   invoice: invoiceSettingSchema.default(() => invoiceSettingSchema.parse({})),
   time_slots: timeSlotSettingSchema,
-  /**
-   * Working hours and start-time interval. Missing = derived from `time_slots`
-   * (earliest start through latest end) and not written until the stylist saves.
-   */
-  schedule: scheduleSettingSchema.optional(),
   /** Missing = off. */
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.optional(),
@@ -336,7 +292,6 @@ export const settingUpdateSchema = z.object({
   payment: paymentSettingSchema.partial().optional(),
   invoice: invoiceSettingSchema.partial().optional(),
   time_slots: z.array(timeSlotSchema).optional(),
-  schedule: scheduleSettingSchema.optional(),
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.partial().optional(),
   show_add_on_prices: z.boolean().optional(),

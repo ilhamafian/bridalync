@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { userRoleSchema } from "@/schemas/roleSchema";
-import { durationMinutesSchema, regionPricesSchema } from "@/schemas/settingSchema";
+import { regionPricesSchema } from "@/schemas/settingSchema";
 
 export const packageDayModeSchema = z.enum(["same_day", "different_day"]);
 
@@ -14,8 +14,6 @@ export const depositTypeSchema = z.enum(["fixed", "percent"]);
 export const packageSessionSchema = z.object({
     name: z.string().trim().min(1),
     order: z.number(),
-    /** Overrides the event duration for this session. Missing = the event duration. */
-    duration_minutes: durationMinutesSchema.optional(),
 });
 
 export const packageSchema = z.object({
@@ -34,8 +32,6 @@ export const packageSchema = z.object({
     walk_in_mode: packageWalkInModeSchema.optional(),
     /** Which of the freelancer's roles this event is for. Missing = their first role. */
     role: userRoleSchema.optional(),
-    /** How long each session takes, unless that session or the chosen style overrides it. */
-    duration_minutes: durationMinutesSchema.optional(),
     order: z.number(),
     user_id: z.string(),
     created_at: z.coerce.date().optional(),

@@ -8,7 +8,6 @@ import type {
 import { AddOnModel } from "@/models/AddOn";
 import { blockedDateModel } from "@/models/BlockedDate";
 import { blockedSlotModel, serializeBlockedSlot } from "@/models/BlockedSlot";
-import { timeBlockModel, serializeTimeBlock } from "@/models/TimeBlock";
 import { bookingModel } from "@/models/Booking";
 import { hotDateModel } from "@/models/HotDate";
 import { StyleImageModel } from "@/models/StyleImage";
@@ -30,7 +29,6 @@ import {
 } from "@/schemas/settingSchema";
 import { getUserRoles } from "@/schemas/roleSchema";
 import type { SessionUser } from "@/schemas/userSchema";
-import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import {
   buildClientBookingUrl,
   buildReviewUrl,
@@ -132,7 +130,6 @@ function serializePackage(pkg: WithId<Package>): PackageItem {
     deposit_type: pkg.deposit_type,
     region_prices: pkg.region_prices,
     sessions: pkg.sessions,
-    duration_minutes: pkg.duration_minutes,
     day_mode: pkg.day_mode,
     ...(pkg.walk_in_mode ? { walk_in_mode: pkg.walk_in_mode } : {}),
     order: pkg.order,
@@ -178,7 +175,6 @@ export async function loadDashboardData(
     reviewedBookingIdList,
     blockedDateDocs,
     blockedSlotDocs,
-    timeBlockDocs,
     hotDateDocs,
   ] = await Promise.all([
       bookingModel.find(
@@ -194,7 +190,6 @@ export async function loadDashboardData(
       reviewModel.findReviewedBookingIds(userId),
       blockedDateModel.findByUserId(userId),
       blockedSlotModel.findByUserId(userId),
-      timeBlockModel.findByUserId(userId),
       hotDateModel.findByUserId(userId),
     ]);
 
@@ -253,7 +248,6 @@ export async function loadDashboardData(
   }
 
   return {
-    scheduling: getSchedulingMode(user),
     home: {
       firstName: getFirstName(user.name),
       upcomingThisWeek: countUpcomingThisWeek(scheduleItems, now),
@@ -359,7 +353,6 @@ export async function loadDashboardData(
           terms_and_conditions: invoice.terms_and_conditions,
         },
         time_slots: timeSlots,
-        schedule: settings.schedule,
         morning_call: settings.morning_call ?? null,
         messages: {
           review_request: settings.messages?.review_request ?? "",
@@ -407,7 +400,6 @@ export async function loadDashboardData(
         createdAt: doc.created_at ? new Date(doc.created_at).toISOString() : null,
       })),
       slots: blockedSlotDocs.map(serializeBlockedSlot),
-      timeBlocks: timeBlockDocs.map(serializeTimeBlock),
     },
     hotDates: hotDateDocs.map(toHotDateItem),
     bookingUntil: getEffectiveBookingUntil(settings, now),

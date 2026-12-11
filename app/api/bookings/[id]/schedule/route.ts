@@ -101,8 +101,6 @@ export async function POST(
         requireListedSlots: !booking.customEvent,
         applyTravelBuffers: true,
         excludeBookingId: id,
-        travelPolicy: "hide",
-        mongoSession,
       });
       await bookingModel.update(
         id,

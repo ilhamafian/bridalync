@@ -2,7 +2,7 @@
 import { GlassCard } from "@/components/dashboard/GlassCard";
 import { USER_ROLE_LABELS } from "@/schemas/roleSchema";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -63,11 +63,6 @@ import {
   pendingPaymentLabel,
 } from "@/utils/booking/paymentVerification";
 import { isCalendarImport } from "@/schemas/bookingSchema";
-import {
-  DayTimeline,
-  bookingToTimelineRows,
-} from "@/components/dashboard/DayTimeline";
-import type { SessionTravelEstimate } from "@/utils/booking/sessionTravel";
 import {
   buildPaymentLinkWhatsAppUrl,
   type PaymentLinkMessaging,
@@ -266,8 +261,6 @@ function BookingRequestActions({
   booking,
   competingRequests,
   bookedClashes,
-  sameDayBookings,
-  travel,
   onBookingUpdated,
   onBookingsDeclined,
   paymentLinkMessaging,
@@ -275,11 +268,6 @@ function BookingRequestActions({
   booking: SerializedBooking;
   competingRequests: SerializedBooking[];
   bookedClashes: BookedClash[];
-  sameDayBookings: SerializedBooking[];
-  travel?: {
-    status: "loading" | "ready" | "error";
-    sessions: SessionTravelEstimate[];
-  };
   paymentLinkMessaging: PaymentLinkMessaging;
   onBookingUpdated?: (booking: SerializedBooking) => void;
   onBookingsDeclined?: (ids: string[]) => void;
@@ -316,11 +304,6 @@ function BookingRequestActions({
             </span>
           </p>
         ) : null}
-        <RequestTravelNotes
-          booking={booking}
-          sameDayBookings={sameDayBookings}
-          travel={travel}
-        />
       </div>
       <BookingRequestButtons
         booking={booking}
@@ -331,34 +314,6 @@ function BookingRequestActions({
         onBookingsDeclined={onBookingsDeclined}
       />
     </GlassCard>
-  );
-}
-
-function RequestTravelNotes({
-  booking,
-  sameDayBookings,
-  travel,
-}: {
-  booking: SerializedBooking;
-  sameDayBookings: SerializedBooking[];
-  travel?: {
-    status: "loading" | "ready" | "error";
-    sessions: SessionTravelEstimate[];
-  };
-}) {
-  const rows = bookingToTimelineRows(
-    booking,
-    travel?.status === "ready" ? travel.sessions : undefined,
-    sameDayBookings
-  );
-  if (rows.length === 0) return null;
-  return (
-    <div className="mt-3">
-      {travel?.status === "loading" ? (
-        <p className="mb-2 text-muted-foreground">Checking travel time…</p>
-      ) : null}
-      <DayTimeline rows={rows} />
-    </div>
   );
 }
 
@@ -484,7 +439,6 @@ export function BookingDetailsPage({
   booking,
   competingRequests = [],
   bookedClashes = [],
-  sameDayBookings = [],
   paymentLinkMessaging,
   onBookingUpdated,
   onBookingsDeclined,
@@ -495,39 +449,9 @@ export function BookingDetailsPage({
   competingRequests?: SerializedBooking[];
   /** Booked clients on this request's travel days (kept if it's approved). */
   bookedClashes?: BookedClash[];
-  /** Already-scheduled bookings on the same day(s), shown in the request timeline. */
-  sameDayBookings?: SerializedBooking[];
   onBookingUpdated?: (booking: SerializedBooking) => void;
   onBookingsDeclined?: (ids: string[]) => void;
 }) {
-  const [travel, setTravel] = useState<{
-    status: "loading" | "ready" | "error";
-    sessions: SessionTravelEstimate[];
-  }>({ status: "loading", sessions: [] });
-
-  const bookingId = booking?._id;
-  const bookingStatus = booking?.status;
-  useEffect(() => {
-    if (!bookingId || bookingStatus !== "requested") return;
-    let cancelled = false;
-    setTravel({ status: "loading", sessions: [] });
-    void fetch(`/api/bookings/${encodeURIComponent(bookingId)}/travel`)
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error("travel");
-        return data.sessions as SessionTravelEstimate[];
-      })
-      .then((sessions) => {
-        if (!cancelled) setTravel({ status: "ready", sessions: sessions ?? [] });
-      })
-      .catch(() => {
-        if (!cancelled) setTravel({ status: "error", sessions: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [bookingId, bookingStatus]);
-
   if (!booking) {
     return (
       <div className="flex flex-col gap-4 px-4 md:px-8">
@@ -581,8 +505,6 @@ export function BookingDetailsPage({
           booking={booking}
           competingRequests={competingRequests}
           bookedClashes={bookedClashes}
-          sameDayBookings={sameDayBookings}
-          travel={travel}
           paymentLinkMessaging={paymentLinkMessaging}
           onBookingUpdated={onBookingUpdated}
           onBookingsDeclined={onBookingsDeclined}

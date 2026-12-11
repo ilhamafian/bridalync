@@ -17,7 +17,6 @@ import type { Address } from "@/schemas/addressSchema";
 import type { PublicHotDate } from "@/schemas/hotDateSchema";
 import type { DashboardReview } from "@/schemas/reviewSchema";
 import type { MorningCallSetting, TimeSlot } from "@/schemas/settingSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import type { NotificationReadState } from "@/utils/activity";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
@@ -78,8 +77,6 @@ export const NARROW_SECTIONS: readonly DashboardSection[] = [
 ];
 
 export type DashboardData = {
-  /** Ready-by scheduling, or listed time slots. Missing accounts are slots. */
-  scheduling: SchedulingMode;
   home: DashboardHomeProps;
   payments: PaymentsPageProps;
   bookings: {
@@ -116,7 +113,6 @@ export type DashboardData = {
   blocked: {
     dates: BlockedDateItem[];
     slots: BlockedSlotItem[];
-    timeBlocks: TimeBlockItem[];
   };
   hotDates: HotDateItem[];
   /** Last date (YYYY-MM-DD, inclusive) clients can book. */
@@ -138,20 +134,6 @@ export type BlockedSlotItem = {
   startTime: string;
   endTime: string;
   createdAt: string | null;
-};
-
-export type TimeBlockItem = {
-  _id: string;
-  title: string;
-  type: "unavailable" | "travel";
-  start: string;
-  end: string;
-  location?: Address;
-  recurrence?: {
-    frequency: "daily" | "weekly";
-    weekdays?: number[];
-    until?: string;
-  };
 };
 
 /** Booking id from `/dashboard/bookings/[id]`, or null for other paths. */

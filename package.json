@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import tsx --test utils/booking/schedule.test.ts utils/booking/routeCache.test.ts utils/booking/schedulingMode.test.ts utils/booking/expiry.test.ts",
+    "test": "node --import tsx --test utils/booking/routeCache.test.ts utils/booking/expiry.test.ts",
     "ios:sync": "cap sync ios",
     "ios:open": "cap open ios"
   },

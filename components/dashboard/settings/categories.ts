@@ -62,8 +62,8 @@ export const SETTINGS_CATEGORY_META: Record<
     icon: IconSparkles,
   },
   "time-slots": {
-    label: "Working hours",
-    description: "When clients can start a booking, and morning call charges.",
+    label: "Time slots",
+    description: "The times clients can book, and the morning call charge.",
     icon: IconClock,
   },
   "travel-fee": {

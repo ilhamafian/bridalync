@@ -38,8 +38,6 @@ import type { PublicBooking } from "@/schemas/bookingSchema";
 import type { ClientInfoSetting } from "@/schemas/clientInfoSchema";
 import type { Client } from "@/schemas/clientSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
-import { clockFromDuration } from "@/utils/booking/schedule";
 import {
   buildBlockedDateSet,
   isDateBlocked,
@@ -79,7 +77,6 @@ type SessionDraft = {
 };
 
 type ClientContext = {
-  scheduling?: SchedulingMode;
   settings?: {
     time_slots?: TimeSlot[];
     booking_until?: string;
@@ -209,81 +206,7 @@ export function ClientBookingManage({
   }, [booking._id, dateOpen, detailsOpen, t.couldNotLoadBooking, username]);
 
   const clientInfo = context?.settings?.client_info;
-  const slotMode = context?.scheduling !== "dynamic";
-  const listedSlots = slotMode ? (context?.settings?.time_slots ?? []) : [];
-  const [openStarts, setOpenStarts] = useState<Record<number, string[]>>({});
-  const [startDurations, setStartDurations] = useState<Record<number, number>>({});
-
-  useEffect(() => {
-    if (!dateOpen || customEvent || slotMode) return;
-    const eventId = booking.packageIds[0];
-    if (!eventId) return;
-    let cancelled = false;
-    const dateKeys = drafts.map((session) =>
-      session.date ? toDateKey(session.date) : ""
-    );
-    void (async () => {
-      const times: Record<number, string[]> = {};
-      const minutes: Record<number, number> = {};
-      for (let index = 0; index < drafts.length; index += 1) {
-        const date = dateKeys[index];
-        if (!date) continue;
-        const stored = booking.sessions[index];
-        const response = await fetch(
-          `/api/client/${encodeURIComponent(username)}/availability`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              eventId,
-              sessionOrder: stored?.order ?? index,
-              styleId: stored?.styleId,
-              date,
-              ...(stored?.walk_in
-                ? { walkIn: true }
-                : stored?.location
-                  ? { location: stored.location }
-                  : {}),
-              excludeBookingId: booking._id,
-              ownSessions: drafts.flatMap((other, otherIndex) => {
-                if (otherIndex === index || !other.date || !other.slot) return [];
-                const otherStored = booking.sessions[otherIndex];
-                return [
-                  {
-                    date: toDateKey(other.date),
-                    startTime: other.slot.startTime,
-                    sessionOrder: otherStored?.order ?? otherIndex,
-                    styleId: otherStored?.styleId,
-                    ...(otherStored?.walk_in
-                      ? { walkIn: true }
-                      : otherStored?.location
-                        ? { location: otherStored.location }
-                        : {}),
-                  },
-                ];
-              }),
-            }),
-          }
-        );
-        if (!response.ok) continue;
-        const data = (await response.json()) as {
-          durationMinutes?: number;
-          starts?: Array<{ time: string }>;
-        };
-        times[index] = (data.starts ?? []).map((start) => start.time);
-        if (typeof data.durationMinutes === "number") {
-          minutes[index] = data.durationMinutes;
-        }
-      }
-      if (!cancelled) {
-        setOpenStarts(times);
-        setStartDurations(minutes);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [booking, customEvent, dateOpen, drafts, slotMode, username]);
+  const listedSlots = context?.settings?.time_slots ?? [];
   const blockedKeys = useMemo(
     () => buildBlockedDateSet(context?.blocked_dates ?? []),
     [context?.blocked_dates]
@@ -743,7 +666,7 @@ export function ClientBookingManage({
                         />
                       </label>
                     </div>
-                  ) : slotMode ? (
+                  ) : (
                     <div className="grid grid-cols-2 gap-3">
                       {listedSlots.map((slot) => {
                         const taken =
@@ -774,41 +697,6 @@ export function ClientBookingManage({
                             }
                           >
                             {slot.startTime} – {slot.endTime}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto">
-                      {(openStarts[index] ?? []).map((time) => {
-                        const selected = session.slot?.startTime === time;
-                        return (
-                          <Button
-                            key={time}
-                            type="button"
-                            variant={selected ? "default" : "outline"}
-                            disabled={!session.date}
-                            className={cn(
-                              "h-8",
-                              selected &&
-                                "bg-rose-800 text-white hover:bg-rose-800/90"
-                            )}
-                            onClick={() => {
-                              if (selected) {
-                                setSessionSlot(index, null);
-                                return;
-                              }
-                              const clock = clockFromDuration(
-                                time,
-                                startDurations[index] ?? 120
-                              );
-                              setSessionSlot(index, {
-                                startTime: clock.startTime,
-                                endTime: clock.endTime,
-                              });
-                            }}
-                          >
-                            {time}
                           </Button>
                         );
                       })}

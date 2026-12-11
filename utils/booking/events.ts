@@ -21,9 +21,6 @@ export function getEventSessions(event: EventLike): PackageSession[] {
     .map((session, index) => ({
       name: session.name,
       order: index,
-      ...(session.duration_minutes != null
-        ? { duration_minutes: session.duration_minutes }
-        : {}),
     }));
 }
 

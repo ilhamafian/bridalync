@@ -7,7 +7,6 @@ import {
 } from "@/schemas/bookingSchema";
 import { toIdString } from "@/schemas/objectId";
 import { getUserRoles } from "@/schemas/roleSchema";
-import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { isOnboardingComplete } from "@/schemas/userSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
 import { getSessionUser } from "@/utils/auth/session";
@@ -118,7 +117,6 @@ export async function POST(req: NextRequest) {
         discountedTotalRm: data.totalRm,
         customEvent: data.customEvent,
         customAddOns: data.customAddOns,
-        scheduling: getSchedulingMode(user),
       });
 
     // Paid + a date: the client already paid outside Bridalync. Otherwise a payment link.
@@ -137,9 +135,8 @@ export async function POST(req: NextRequest) {
     }
 
     const booking = await withScheduleTransaction(async (mongoSession) => {
-      const scheduleWarnings = await assertSessionsAvailable(userId, sessions, {
-        travelPolicy: "warn",
-        mongoSession,
+      await assertSessionsAvailable(userId, sessions, {
+        requireListedSlots: !data.customEvent,
       });
       return createBooking({
       freelancerUsername: username,
@@ -162,7 +159,6 @@ export async function POST(req: NextRequest) {
       sessions,
       invoice,
       paymentOption,
-      ...(scheduleWarnings.length > 0 ? { scheduleWarnings } : {}),
       ...(data.remarks ? { remarks: data.remarks } : {}),
       status: depositPaidAt ? "confirmed" : "pending",
       ...(depositPaidAt

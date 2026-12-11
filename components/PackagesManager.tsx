@@ -57,7 +57,6 @@ import type {
   PackageWalkInMode,
 } from "@/schemas/packageSchema";
 import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import type { RegionId, RegionPrices } from "@/schemas/settingSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
@@ -86,7 +85,6 @@ export type PackageItem = {
   deposit_type?: DepositType;
   region_prices?: RegionPrices;
   sessions?: PackageSession[];
-  duration_minutes?: number;
   day_mode?: PackageDayMode;
   walk_in_mode?: PackageWalkInMode;
   /** Which role this event is for. Missing = the account's first role. */
@@ -110,7 +108,6 @@ export type StyleItem = {
     deposit: number;
     deposit_type?: DepositType;
     event_extra_price?: number;
-    duration_minutes?: number;
   }[];
 };
 
@@ -342,7 +339,6 @@ export function PackagesManager({
   unservedRegions = [],
   styleTerms,
   roles = [],
-  scheduling = "slot",
 }: {
   initialPackages: PackageItem[];
   initialStyles: StyleItem[];
@@ -359,8 +355,6 @@ export function PackagesManager({
   unservedRegions?: RegionId[];
   styleTerms: StyleTerms;
   roles?: readonly UserRole[];
-  /** Duration fields are only for ready-by scheduling. */
-  scheduling?: SchedulingMode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -743,7 +737,6 @@ export function PackagesManager({
         unservedRegions={unservedRegions}
         styleTerms={styleTerms}
         roles={roles}
-        scheduling={scheduling}
         onSaved={handlePackageSaved}
       />
     );
@@ -792,7 +785,6 @@ export function PackagesManager({
               : styleTerms
         }
         roles={roles}
-        scheduling={scheduling}
         styleImages={styleImages}
         usedImageUrls={usedImageUrls}
         onSaved={handleStyleSaved}

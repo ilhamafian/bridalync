@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { depositTypeSchema } from "@/schemas/packageSchema";
-import { durationMinutesSchema } from "@/schemas/settingSchema";
 import { userRoleSchema } from "@/schemas/roleSchema";
 
 export const styleVariantSchema = z.object({
@@ -13,8 +12,6 @@ export const styleVariantSchema = z.object({
     deposit_type: depositTypeSchema.optional(),
     /** Charging by event: added on top of the event price when a client picks it (missing/0 = none). */
     event_extra_price: z.number().min(0).optional(),
-    /** When set, replaces the event or session duration for a booking that picks this variant. */
-    duration_minutes: durationMinutesSchema.optional(),
 });
 
 export const styleSchema = z.object({

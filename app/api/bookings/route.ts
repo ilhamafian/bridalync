@@ -21,7 +21,6 @@ import {
 import { requiresEventStyleChoice } from "@/utils/booking/styleExtras";
 import { loadStyleCatalog } from "@/utils/booking/styleCatalog.server";
 import { getUserRoles, matchesServiceRole } from "@/schemas/roleSchema";
-import { getSchedulingMode } from "@/utils/booking/schedulingMode";
 import { bookingServiceError } from "@/utils/booking/serviceRole.server";
 import { getBookingById, markBookingPaymentFailed } from "@/utils/bookings";
 import { prepareFileForUpload } from "@/utils/image/upload";
@@ -199,7 +198,6 @@ export async function POST(req: NextRequest) {
         {
           enforceServiceArea: true,
           requireSessionStyle,
-          scheduling: getSchedulingMode(freelancer.user),
         }
       );
 
@@ -208,19 +206,11 @@ export async function POST(req: NextRequest) {
       !isRequest &&
       paymentMethod === "manual_transfer";
 
-    const travelPolicy = isRequest ? "warn" : "hide";
-    let scheduleWarnings: Awaited<ReturnType<typeof assertSessionsAvailable>> = [];
     const booking = await withScheduleTransaction(async (mongoSession) => {
-      scheduleWarnings = await assertSessionsAvailable(
-        freelancer.userId,
-        sessions,
-        {
-          requireListedSlots: true,
-          applyTravelBuffers: true,
-          travelPolicy,
-          mongoSession,
-        }
-      );
+      await assertSessionsAvailable(freelancer.userId, sessions, {
+        requireListedSlots: true,
+        applyTravelBuffers: true,
+      });
       return createBooking({
       freelancerUsername: data.freelancerUsername.toLowerCase(),
       freelancerUserId: freelancer.userId,
@@ -238,7 +228,6 @@ export async function POST(req: NextRequest) {
       sessions,
       invoice,
       paymentOption,
-      ...(scheduleWarnings.length > 0 ? { scheduleWarnings } : {}),
       status: isRequest
         ? "requested"
         : data.intent === "booking"

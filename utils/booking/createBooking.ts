@@ -2,8 +2,6 @@ import { AddOnModel } from "@/models/AddOn";
 import { hotDateModel } from "@/models/HotDate";
 import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
-import { UserModel } from "@/models/User";
-import { getUserRoles } from "@/schemas/roleSchema";
 import {
   MAX_BOOKING_PAX,
   OTHERS_EVENT_ID,
@@ -60,16 +58,7 @@ import {
   hasOverlappingSessions,
 } from "@/utils/booking/events";
 import { resolveSessionDistancesKm } from "@/utils/booking/roadDistance.server";
-import {
-  parseClock,
-  resolveSessionDurationMinutes,
-  usualSlotLengthMinutes,
-} from "@/utils/booking/schedule";
 import { countSessionSlots } from "@/utils/booking/slots";
-import {
-  quotedSessionTimeSlot,
-  type SchedulingMode,
-} from "@/utils/booking/schedulingMode";
 import { getDistanceRates } from "@/utils/booking/travel";
 import { findCatalogStyle } from "@/utils/booking/styleCatalog.server";
 import { getStyleExtraRm, styleExtraLabel } from "@/utils/booking/styleExtras";
@@ -105,7 +94,6 @@ type ResolvedSessionStyle = {
   lineItemName: string;
   price: number;
   deposit: number;
-  durationMinutes?: number;
 };
 
 async function resolveSessionStyle(
@@ -159,9 +147,6 @@ async function resolveSessionStyle(
       variant.deposit_type,
       effectivePrice
     ),
-    ...(variant.duration_minutes != null
-      ? { durationMinutes: variant.duration_minutes }
-      : {}),
   };
 }
 
@@ -194,9 +179,6 @@ async function resolveEventSessionStyle(
     styleId: styleInput.id,
     styleName: `${styleDoc.name} — ${variant.name}`,
     extraRm: getStyleExtraRm(variant),
-    ...(variant.duration_minutes != null
-      ? { durationMinutes: variant.duration_minutes }
-      : {}),
   };
 }
 
@@ -340,11 +322,6 @@ export async function resolveBookingQuotation(
     platformFee?: boolean;
     /** Reject venues in states the stylist doesn't serve (client bookings only). */
     enforceServiceArea?: boolean;
-    /**
-     * Ready-by scheduling rewrites the session span. Missing means listed slots,
-     * so a caller that forgets the account mode does not move the time.
-     */
-    scheduling?: SchedulingMode;
     /** Charging by event: every session needs a style/look (client bookings when one is offered). */
     requireSessionStyle?: boolean;
     /** One-off event that isn't in the catalog. Skips the package lookup and uses this price. */
@@ -367,7 +344,6 @@ export async function resolveBookingQuotation(
   paymentOption: "deposit" | "full";
 }> {
   const legacy = options?.legacy === true;
-  const scheduling = options?.scheduling === "dynamic" ? "dynamic" : "slot";
   const customEvent = options?.customEvent ?? null;
   if (!legacy && !customEvent && input.packageIds.length !== 1) {
     throw new Error("Choose one event per booking.");
@@ -545,7 +521,7 @@ export async function resolveBookingQuotation(
 
   const resolvedSessionStyles = new Map<
     string,
-    Pick<ResolvedSessionStyle, "styleId" | "styleName" | "durationMinutes">
+    Pick<ResolvedSessionStyle, "styleId" | "styleName">
   >();
   let selectedSessionStyles:
     | Array<{
@@ -605,47 +581,6 @@ export async function resolveBookingQuotation(
         });
       }
     }
-  }
-
-  if (!legacy && scheduling === "dynamic") {
-    const fallbackMinutes = usualSlotLengthMinutes(settings.time_slots);
-    const namedSessions = event ? getEventSessions(event) : [];
-    const eventRole =
-      event?.role ??
-      getUserRoles((await new UserModel().findById(freelancerUserId)) ?? {})[0];
-    const useEventDuration = eventRole === "brideassistant";
-    const scheduleDuration = settings.schedule?.session_duration_minutes;
-    sessions = sessions.map((session, index) => {
-      const start = parseClock(session.time_slot.startTime);
-      let end = parseClock(session.time_slot.endTime);
-      if (end <= start) end += 24 * 60;
-      const minutes = customEvent
-        ? Math.min(720, Math.max(1, end - start))
-        : resolveSessionDurationMinutes({
-            eventDuration: event?.duration_minutes,
-            sessionDuration: namedSessions[index]?.duration_minutes,
-            styleDuration: resolvedSessionStyles.get(session.client_key)
-              ?.durationMinutes,
-            scheduleDuration,
-            useEventDuration,
-            fallbackMinutes,
-          });
-      const clock = quotedSessionTimeSlot({
-        scheduling,
-        legacy,
-        startTime: session.time_slot.startTime,
-        endTime: session.time_slot.endTime,
-        readyBy: session.ready_by,
-        minutes,
-      });
-      if (!clock) return session;
-      return {
-        ...session,
-        duration_minutes: minutes,
-        ...(clock.endsNextDay ? { ends_next_day: true } : {}),
-        time_slot: { startTime: clock.startTime, endTime: clock.endTime },
-      };
-    });
   }
 
   const travelPricing = getTravelPricing(settings.travel, chargeBy);

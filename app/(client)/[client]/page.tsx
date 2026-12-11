@@ -63,7 +63,6 @@ import {
   wizardCardClassName,
 } from "@/components/booking/wizardGlass";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
@@ -130,7 +129,6 @@ import type {
   RegionPrices,
   TimeSlot,
 } from "@/schemas/settingSchema";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import {
   useOutOfStateVenues,
   useRegionQuote,
@@ -151,9 +149,7 @@ import {
 import { toManualTransferDetails } from "@/schemas/settingSchema";
 import {
   ChevronLeftIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
-  Loader2Icon,
   MinusIcon,
   PlusIcon,
 } from "lucide-react";
@@ -545,7 +541,6 @@ type StyleVariant = {
   deposit: number;
   deposit_type?: DepositType;
   event_extra_price?: number;
-  duration_minutes?: number;
   /** Styles have at most one; makeup artists' looks up to five. */
   image_urls: string[];
 };
@@ -567,7 +562,6 @@ type SelectedStyleForBooking = {
   depositType?: DepositType;
   /** Charging by event: added on top of the event price. */
   extraRm: number;
-  durationMinutes?: number;
   categoryName: string;
 };
 
@@ -710,7 +704,6 @@ function resolveStyleVariant(
     deposit: variant.deposit,
     depositType: variant.deposit_type,
     extraRm: getStyleExtraRm(variant),
-    durationMinutes: variant.duration_minutes,
     categoryName: category.name,
   };
 }
@@ -790,30 +783,10 @@ export default function ClientPage() {
     Record<string, SessionRoadDistance>
   >({});
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  const [readyByOptions, setReadyByOptions] = useState<
-    Array<{
-      time: string;
-      startTime: string;
-      available: boolean;
-      travel: "ok" | "tight" | "unknown";
-    }>
-  >([]);
-  const [readyByLoading, setReadyByLoading] = useState(false);
-  const [advancingStep, setAdvancingStep] = useState(false);
-  const [readyByOpen, setReadyByOpen] = useState(false);
   const [scheduleNotice, setScheduleNotice] = useState<string | null>(null);
   const [readyBy, setReadyBy] = useState("");
-  const [scheduling, setScheduling] = useState<SchedulingMode>("slot");
   const [pickedSlot, setPickedSlot] = useState<TimeSlot | null>(null);
-  const slotMode = scheduling !== "dynamic";
-  const chosenReadyBy = readyByOptions.find(
-    (option) => option.available && option.time === readyBy
-  );
-  const selectedTimeSlot = slotMode
-    ? pickedSlot
-    : chosenReadyBy
-      ? { startTime: chosenReadyBy.startTime, endTime: chosenReadyBy.time }
-      : null;
+  const selectedTimeSlot = pickedSlot;
   const [contact, setContact] = useState<Client>(EMPTY_CONTACT);
   const [pax, setPax] = useState(1);
   const [party, setParty] = useState<
@@ -1116,11 +1089,10 @@ export default function ClientPage() {
   const selectedDateKey = selectedDate ? toDateKey(selectedDate) : null;
   const isSlotSelected = (slot: TimeSlot) =>
     selectedTimeSlot !== null && timeSlotsMatch(selectedTimeSlot, slot);
-  const selectionTaken = slotMode
-    ? !selectedDate ||
-      !selectedTimeSlot ||
-      isSlotTaken(selectedDate, selectedTimeSlot, bookedSlots, sessions)
-    : readyByLoading || !chosenReadyBy;
+  const selectionTaken =
+    !selectedDate ||
+    !selectedTimeSlot ||
+    isSlotTaken(selectedDate, selectedTimeSlot, bookedSlots, sessions);
 
   const offeredStyles = useMemo(
     () =>
@@ -1700,7 +1672,6 @@ export default function ClientPage() {
     booked_slots?: PublicBookedSlot[];
     hot_dates?: HotDateLookup[];
     blocked_dates?: string[];
-    scheduling?: SchedulingMode;
   }) {
     const fetchedPackages = data.packages ?? [];
     const packageOptions = toPackageOptions(fetchedPackages);
@@ -1711,7 +1682,6 @@ export default function ClientPage() {
     setBookedSlots(data.booked_slots ?? []);
     setHotDates(data.hot_dates ?? []);
     setBlockedDates(data.blocked_dates ?? []);
-    setScheduling(data.scheduling === "dynamic" ? "dynamic" : "slot");
     const taggedRoles = new Set(
       fetchedPackages
         .map((pkg) => pkg.role)
@@ -1796,102 +1766,6 @@ export default function ClientPage() {
       : draftWalkIn
         ? Boolean(baseAddress)
         : Boolean(draftLocation);
-  const draftVenueKey = draftWalkIn
-    ? "walk-in"
-    : draftLocation
-      ? `${draftLocation.location.lat.toFixed(6)},${draftLocation.location.lng.toFixed(6)}`
-      : "";
-
-  useEffect(() => {
-    setReadyBy("");
-  }, [draftVenueKey]);
-
-  useEffect(() => {
-    if (slotMode) return;
-    if (
-      step !== "datetime" ||
-      !selectedDateKey ||
-      !selectedPackageId ||
-      !nextSessionToSchedule
-    ) {
-      return;
-    }
-    if (!draftLocationSet) {
-      setReadyByOptions([]);
-      setReadyByLoading(false);
-      return;
-    }
-    if (unservedCheck.status === "loading") return;
-    if (unservedRegion) {
-      setReadyByOptions([]);
-      setReadyByLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setReadyByLoading(true);
-    void fetch(`/api/client/${encodeURIComponent(client)}/availability`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        eventId: selectedPackageId,
-        sessionOrder: nextSessionToSchedule.order,
-        date: selectedDateKey,
-        ...(draftWalkIn
-          ? { walkIn: true }
-          : draftLocation
-            ? { location: draftLocation }
-            : {}),
-        ownSessions: sessions.map((session) => ({
-          date: toDateKey(session.date),
-          startTime: session.time_slot.startTime,
-          ...(session.ready_by ? { readyBy: session.ready_by } : {}),
-          sessionOrder: session.order,
-          ...(session.location ? { location: session.location } : {}),
-          ...(session.walk_in ? { walkIn: true } : {}),
-        })),
-      }),
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("availability");
-        return response.json() as Promise<{
-          durationMinutes?: number;
-          readyBy?: Array<{
-            time: string;
-            startTime: string;
-            available: boolean;
-            travel: "ok" | "tight" | "unknown";
-          }>;
-        }>;
-      })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setReadyByOptions(data.readyBy ?? []);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        console.error(error);
-        setReadyByOptions([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setReadyByLoading(false);
-      });
-    return () => controller.abort();
-  }, [
-    step,
-    selectedDateKey,
-    selectedPackageId,
-    nextSessionToSchedule,
-    sessions,
-    client,
-    draftLocationSet,
-    draftWalkIn,
-    draftVenueKey,
-    draftLocation,
-    unservedCheck.status,
-    unservedRegion,
-    slotMode,
-  ]);
 
   useEffect(() => {
     sessionRoadDistancesRef.current = sessionRoadDistances;
@@ -2256,112 +2130,25 @@ export default function ClientPage() {
     stepScrollRef.current?.scrollTo({ top: 0 });
   }
 
-  async function confirmChosenStarts(scheduled: SessionForm[] = sessions) {
-    if (slotMode) {
-      const clash = scheduled.some((session) =>
-        isSlotTaken(
-          session.date,
-          session.time_slot,
-          bookedSlots,
-          scheduled.filter((other) => other.client_key !== session.client_key)
-        )
-      );
-      if (clash) {
-        setScheduleNotice("That time is no longer available. Choose another time.");
-        setStep("datetime");
-        return false;
-      }
-      return true;
-    }
-    if (!selectedPackageId) return true;
-    for (const session of scheduled) {
-      const dateKey = toDateKey(session.date);
-      const response = await fetch(
-        `/api/client/${encodeURIComponent(client)}/availability`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            eventId: selectedPackageId,
-            sessionOrder: session.order,
-            styleId: styleVariantBySessionKey[session.client_key] ?? undefined,
-            date: dateKey,
-            ...(session.walk_in
-              ? { walkIn: true }
-              : session.location
-                ? { location: session.location }
-                : {}),
-            ownSessions: scheduled
-              .filter((other) => other.client_key !== session.client_key)
-              .map((other) => ({
-                date: toDateKey(other.date),
-                startTime: other.time_slot.startTime,
-                ...(other.ready_by ? { readyBy: other.ready_by } : {}),
-                sessionOrder: other.order,
-                styleId: styleVariantBySessionKey[other.client_key] ?? undefined,
-                ...(other.walk_in
-                  ? { walkIn: true }
-                  : other.location
-                    ? { location: other.location }
-                    : {}),
-              })),
-          }),
-        }
-      );
-      if (!response.ok) {
-        setScheduleNotice("That time is no longer available. Choose another time.");
-        setStep("datetime");
-        return false;
-      }
-      const data = (await response.json()) as {
-        readyBy?: Array<{
-          time: string;
-          startTime: string;
-          available: boolean;
-          travel: "ok" | "tight" | "unknown";
-        }>;
-      };
-      const sameTime = data.readyBy?.find(
-        (option) => option.time === session.ready_by
-      );
-      const match = sameTime?.available ? sameTime : undefined;
-      if (!match) {
-        setScheduleNotice(
-          "That time is no longer available. Choose another time."
-        );
-        setStep("datetime");
-        return false;
-      }
-      if (match.startTime !== session.time_slot.startTime) {
-        setSessions((current) =>
-          current.map((item) =>
-            item.client_key === session.client_key
-              ? {
-                  ...item,
-                  time_slot: { startTime: match.startTime, endTime: match.time },
-                }
-              : item
-          )
-        );
-      }
+  function confirmChosenStarts(scheduled: SessionForm[] = sessions) {
+    const clash = scheduled.some((session) =>
+      isSlotTaken(
+        session.date,
+        session.time_slot,
+        bookedSlots,
+        scheduled.filter((other) => other.client_key !== session.client_key)
+      )
+    );
+    if (clash) {
+      setScheduleNotice("That time is no longer available. Choose another time.");
+      setStep("datetime");
+      return false;
     }
     return true;
   }
 
-  function hasStyleDurationOverride(scheduled: SessionForm[] = sessions) {
-    return scheduled.some((session) => {
-      const variantId = styleVariantBySessionKey[session.client_key];
-      if (!variantId) return false;
-      const found = resolveStyleVariant(variantId, offeredStyles);
-      return found?.durationMinutes != null;
-    });
-  }
-
-  async function leaveDatetime(scheduled: SessionForm[]) {
-    if (slotMode) {
-      const open = await confirmChosenStarts(scheduled);
-      if (!open) return;
-    }
+  function leaveDatetime(scheduled: SessionForm[]) {
+    if (!confirmChosenStarts(scheduled)) return;
     goToNextStep();
   }
 
@@ -2375,25 +2162,10 @@ export default function ClientPage() {
       setAccommodationDialogOpen(true);
       return;
     }
-    void leaveDatetime(sessions);
+    leaveDatetime(sessions);
   }
 
-  async function goToNextStep() {
-    if (advancingStep) return;
-    if (
-      step === "style" &&
-      currentStyleSessionIndex >= sessions.length - 1 &&
-      !slotMode &&
-      hasStyleDurationOverride()
-    ) {
-      setAdvancingStep(true);
-      try {
-        const open = await confirmChosenStarts();
-        if (!open) return;
-      } finally {
-        setAdvancingStep(false);
-      }
-    }
+  function goToNextStep() {
     stepDirectionRef.current = 1;
     if (step === "style" && currentStyleSessionIndex < sessions.length - 1) {
       showStyleSession(currentStyleSessionIndex + 1);
@@ -2967,7 +2739,7 @@ export default function ClientPage() {
                         }}
                         disabled={[
                           { before: new Date() },
-                          (date) => slotMode && isDateFullyBooked(date),
+                          (date) => isDateFullyBooked(date),
                           (date) => isDateBlocked(date, blockedDateKeys),
                           (date) => isPastBookingWindow(date, bookingUntil),
                           (date) =>
@@ -2982,7 +2754,7 @@ export default function ClientPage() {
                         }}
                       />
                     </CardContent>
-                    {slotMode && selectedDate ? (
+                    {selectedDate ? (
                       <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
                         <p className="text-sm font-medium text-foreground">
                           {t.availableSlots}
@@ -3050,7 +2822,7 @@ export default function ClientPage() {
                         ) : null}
                       </CardFooter>
                     ) : null}
-                    {!slotMode || selectedTimeSlot ? (
+                    {selectedTimeSlot ? (
                       <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
                         <div className="flex flex-col gap-1.5">
                           <Label className="text-sm font-medium">
@@ -3107,98 +2879,6 @@ export default function ClientPage() {
                         ) : null}
                       </CardFooter>
                     ) : null}
-                    {!slotMode && draftLocationSet ? (
-                      <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
-                        <div className="flex flex-col gap-1.5">
-                          <Label className="text-sm font-medium">{t.readyByLabel}</Label>
-                          <Popover open={readyByOpen} onOpenChange={setReadyByOpen}>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                disabled={!selectedDate || readyByLoading}
-                                className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-white/50 px-3 text-left text-sm disabled:opacity-50 dark:bg-white/10"
-                              >
-                                <span className={readyBy ? "text-foreground" : "text-muted-foreground"}>
-                                  {readyByLoading
-                                    ? t.readyByChecking
-                                    : !selectedDate
-                                      ? t.readyByPlaceholder
-                                      : readyBy || t.readyByPlaceholder}
-                                </span>
-                                {readyByLoading ? (
-                                  <Loader2Icon
-                                    className="size-4 animate-spin text-muted-foreground"
-                                    aria-hidden
-                                  />
-                                ) : (
-                                  <ChevronDownIcon className="size-4 text-muted-foreground" />
-                                )}
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                              align="start"
-                              className="max-h-64 w-(--radix-popover-trigger-width) gap-0 overflow-y-auto p-1"
-                            >
-                              {readyByOptions.length === 0 ? (
-                                <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                                  {t.allSlotsBooked}
-                                </p>
-                              ) : (
-                                readyByOptions.map((option) => (
-                                  <button
-                                    key={option.time}
-                                    type="button"
-                                    disabled={!option.available}
-                                    className={cn(
-                                      "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm",
-                                      option.available
-                                        ? "hover:bg-accent"
-                                        : "cursor-not-allowed text-muted-foreground",
-                                      option.time === readyBy &&
-                                        option.available &&
-                                        "bg-rose-800 text-white hover:bg-rose-800"
-                                    )}
-                                    onClick={() => {
-                                      setReadyBy(option.time);
-                                      setReadyByOpen(false);
-                                    }}
-                                  >
-                                    <span>{option.time}</span>
-                                    {option.available ? null : (
-                                      <span className="text-xs">{t.readyByUnavailable}</span>
-                                    )}
-                                  </button>
-                                ))
-                              )}
-                            </PopoverContent>
-                          </Popover>
-                          <p className="text-xs text-muted-foreground">{t.readyByHelper}</p>
-                          {chosenReadyBy ? (
-                            <p className="pt-0.5 text-xs text-muted-foreground">
-                              {format(t.estimatedArrival, {
-                                role: (serviceRole
-                                  ? roleLabel(serviceRole, t)
-                                  : rolesLabel(user, t) ?? t.stylist
-                                ).toLowerCase(),
-                              })}
-                              :{" "}
-                              <span className="font-medium text-foreground">
-                                {chosenReadyBy.startTime}
-                              </span>
-                            </p>
-                          ) : null}
-                        </div>
-                        {selectedDateKey &&
-                        !readyByLoading &&
-                        readyByOptions.length > 0 &&
-                        readyByOptions.every((option) => !option.available) ? (
-                          <p className="text-sm text-muted-foreground">{t.allSlotsBooked}</p>
-                        ) : null}
-                        {scheduleNotice ? (
-                          <p className="text-sm text-destructive">{scheduleNotice}</p>
-                        ) : null}
-                      </CardFooter>
-                    ) : null}
                   </WizardGlass>
                 ) : (
                   <div className="w-full space-y-2">
@@ -3239,7 +2919,6 @@ export default function ClientPage() {
                       size="lg"
                       className="bg-rose-800 text-white hover:bg-rose-800/90"
                       disabled={
-                        advancingStep ||
                         !allSessionsScheduled ||
                         !allDistancesReady ||
                         (!regionReady && !unservedRegion) ||
@@ -3248,8 +2927,7 @@ export default function ClientPage() {
                       }
                       onClick={handleDatetimeNext}
                     >
-                      {advancingStep ||
-                      !allDistancesReady ||
+                      {!allDistancesReady ||
                       unservedCheck.status === "loading" ||
                       outOfStateCheck.status === "loading" ? (
                         <Spinner />
@@ -3290,7 +2968,7 @@ export default function ClientPage() {
                           scrollDatetimeAfterAddRef.current = true;
                           return;
                         }
-                        void leaveDatetime(sessions);
+                        leaveDatetime(sessions);
                       }}
                     >
                       {t.accommodationAgree}
@@ -3380,15 +3058,13 @@ export default function ClientPage() {
                     size="lg"
                     className="bg-rose-800 text-white hover:bg-rose-800/90"
                     disabled={
-                      advancingStep ||
-                      (currentStyleSessionIndex < sessions.length - 1
+                      currentStyleSessionIndex < sessions.length - 1
                         ? !currentStyleSession ||
                           !styleVariantBySessionKey[currentStyleSession.client_key]
-                        : !allSessionsStyled)
+                        : !allSessionsStyled
                     }
                     onClick={goToNextStep}
                   >
-                    {advancingStep ? <Spinner /> : null}
                     {t.next}
                     <ChevronRightIcon />
                   </Button>

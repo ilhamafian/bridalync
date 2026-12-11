@@ -15,7 +15,6 @@ import {
   BlockedPage,
   type BlockedTab,
 } from "@/components/dashboard/blocked/BlockedPage";
-import { BlockSlotsPage } from "@/components/dashboard/blocked/BlockSlotsPage";
 import { SlotBlockPage } from "@/components/dashboard/blocked/SlotBlockPage";
 import { BookingDetailsPage } from "@/components/dashboard/BookingDetailsPage";
 import { BookingFormPage } from "@/components/dashboard/BookingFormPage";
@@ -97,7 +96,6 @@ export function DashboardShell({ data }: { data: DashboardData }) {
   const [reviews, setReviews] = useState(data.profile.initialReviews);
   const [blockedDates, setBlockedDates] = useState(data.blocked.dates);
   const [blockedSlots, setBlockedSlots] = useState(data.blocked.slots);
-  const [timeBlocks, setTimeBlocks] = useState(data.blocked.timeBlocks ?? []);
   const [blockedTab, setBlockedTab] = useState<BlockedTab>("dates");
   const [hotDates, setHotDates] = useState(data.hotDates);
   const [bookingUntil, setBookingUntil] = useState(data.bookingUntil);
@@ -266,7 +264,6 @@ export function DashboardShell({ data }: { data: DashboardData }) {
               ? buildProfilePreviewUrl(`/${data.profile.initialProfile.username}`)
               : null
           }
-          scheduling={data.scheduling}
           requests={homeRequests}
           pendingPayments={homePendingPayments}
           paymentLinkMessaging={paymentLinkMessaging}
@@ -293,15 +290,12 @@ export function DashboardShell({ data }: { data: DashboardData }) {
 
       <Section id="blocked" active={active}>
         <BlockedPage
-          scheduling={data.scheduling}
           dates={blockedDates}
           slots={blockedSlots}
-          timeBlocks={timeBlocks}
           tab={blockedTab}
           onTabChange={setBlockedTab}
           onDatesChange={setBlockedDates}
           onSlotsChange={setBlockedSlots}
-          onTimeBlocksChange={setTimeBlocks}
         />
       </Section>
 
@@ -316,26 +310,16 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       </Section>
 
       <Section id="block-slots" active={active}>
-        {data.scheduling === "dynamic" ? (
-          <BlockSlotsPage
-            timeBlocks={timeBlocks}
-            onTimeBlocksChange={(blocks) => {
-              setTimeBlocks(blocks);
-              setBlockedTab("slots");
-            }}
-          />
-        ) : (
-          <SlotBlockPage
-            timeSlots={data.bookings.timeSlots}
-            bookings={allBookings}
-            blockedDates={blockedDates}
-            blockedSlots={blockedSlots}
-            onBlockedSlotsChange={(slots) => {
-              setBlockedSlots(slots);
-              setBlockedTab("slots");
-            }}
-          />
-        )}
+        <SlotBlockPage
+          timeSlots={data.bookings.timeSlots}
+          bookings={allBookings}
+          blockedDates={blockedDates}
+          blockedSlots={blockedSlots}
+          onBlockedSlotsChange={(slots) => {
+            setBlockedSlots(slots);
+            setBlockedTab("slots");
+          }}
+        />
       </Section>
 
       <Section id="hot-dates" active={active}>
@@ -386,7 +370,6 @@ export function DashboardShell({ data }: { data: DashboardData }) {
             booking={detailsBooking}
             competingRequests={competingRequests}
             bookedClashes={bookedClashes}
-            sameDayBookings={allBookings}
             paymentLinkMessaging={paymentLinkMessaging}
             onBookingUpdated={handleBookingSaved}
             onBookingsDeclined={handleRequestsDeclined}
@@ -405,7 +388,6 @@ export function DashboardShell({ data }: { data: DashboardData }) {
               addOns: data.bookings.addOns,
               chargeBy: data.bookings.chargeBy,
               timeSlots: data.bookings.timeSlots,
-              scheduling: data.scheduling,
               morningCall: data.bookings.morningCall,
               travel: data.bookings.travel,
               baseLocation: data.bookings.baseLocation,
@@ -435,7 +417,6 @@ export function DashboardShell({ data }: { data: DashboardData }) {
       <Section id="settings-category" active={active}>
         <SettingsCategoryPage
           category={settingsCategory}
-          scheduling={data.scheduling}
           settings={data.settings}
           packages={data.packages}
           email={data.profile.initialProfile.email}

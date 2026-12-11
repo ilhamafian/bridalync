@@ -428,7 +428,6 @@ const bookingDashboardFieldsSchema = bookingSchema.pick({
   customEvent: true,
   customAddOns: true,
   dayMode: true,
-  scheduleWarnings: true,
   addOnIds: true,
   sessions: true,
   invoice: true,

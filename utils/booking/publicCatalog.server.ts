@@ -8,7 +8,7 @@ import { SettingModel } from "@/models/Setting";
 import { publicSettingSchema } from "@/schemas/settingSchema";
 import { getUserRoles, isCatalogRoleOffered } from "@/schemas/roleSchema";
 import type { UserRole } from "@/schemas/roleSchema";
-import type { SchedulingMode, User } from "@/schemas/userSchema";
+import type { User } from "@/schemas/userSchema";
 import { toPublicBlockedSlot } from "@/utils/booking/availability.server";
 import {
   getOccupiedSlotsFromBookings,
@@ -34,8 +34,7 @@ export async function loadPublicBookingCatalog(
   userId: string,
   role: User["role"] | null | undefined,
   excludeBooking: string | null,
-  roles?: readonly UserRole[] | null,
-  scheduling: SchedulingMode = "slot"
+  roles?: readonly UserRole[] | null
 ) {
   const settings = await new SettingModel().findSettingsByUserId(userId);
   if (!settings) return null;
@@ -106,7 +105,6 @@ export async function loadPublicBookingCatalog(
   ];
 
   return {
-    scheduling,
     packages: (packages ?? []).filter((pkg) =>
       isCatalogRoleOffered(pkg.role, accountRoles)
     ),

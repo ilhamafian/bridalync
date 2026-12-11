@@ -3,8 +3,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { IconBrandWhatsapp, IconEye } from "@tabler/icons-react";
 
-import { useBookingsTravel } from "@/hooks/use-bookings-travel";
-
 import { ActivityList } from "@/components/dashboard/ActivityList";
 import {
   BookingCarousel,
@@ -25,7 +23,6 @@ import {
 } from "@/components/dashboard/HomeRequestCard";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { SchedulingMode } from "@/schemas/userSchema";
 import type { ActivityItem } from "@/utils/activity";
 import type { PaymentLinkMessaging } from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
@@ -96,7 +93,6 @@ export function DashboardHome({
   completed,
   activity,
   previewUrl,
-  scheduling = "slot",
   requests,
   pendingPayments,
   paymentLinkMessaging,
@@ -106,8 +102,6 @@ export function DashboardHome({
   onBookingsDeclined,
 }: DashboardHomeProps & {
   previewUrl?: string | null;
-  /** Drive rows are only loaded for ready-by scheduling. */
-  scheduling?: SchedulingMode;
   /** Open booking requests (first 3) and the total; `null` or none hides the section. */
   requests: { items: HomeRequestItem[]; total: number } | null;
   /** Receipts waiting for review (first 3) and the total; `null` or none hides the section. */
@@ -121,17 +115,9 @@ export function DashboardHome({
   const greeting = useLocalGreeting();
   const showToday = todaysSchedule.length > 0;
   const bookings = showToday ? todaysSchedule : upcoming;
-  const todayBookingIds = useMemo(
-    () => todaysSchedule.map((item) => item.bookingId),
-    [todaysSchedule]
-  );
-  const todayTravel = useBookingsTravel(
-    todayBookingIds,
-    showToday && scheduling === "dynamic"
-  );
   const todayRows = useMemo(
-    () => scheduleItemsToTimelineRows(todaysSchedule, todayTravel.byId),
-    [todaysSchedule, todayTravel.byId]
+    () => scheduleItemsToTimelineRows(todaysSchedule),
+    [todaysSchedule]
   );
 
   return (
@@ -216,11 +202,6 @@ export function DashboardHome({
             ) : showToday ? (
               <div className="flex flex-col gap-3">
                 <GlassCard className="flex flex-col gap-3 p-4">
-                  {todayTravel.status === "loading" ? (
-                    <p className="text-sm text-muted-foreground">
-                      Checking travel time…
-                    </p>
-                  ) : null}
                   <DayTimeline rows={todayRows} />
                 </GlassCard>
                 <Link
