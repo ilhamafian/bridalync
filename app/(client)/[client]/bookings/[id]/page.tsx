@@ -618,17 +618,6 @@ function BookingResultPageContent() {
           )}
           {isFailure && <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />}
           {isExpired && <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />}
-          {isExpired && (
-            <div className="flex flex-col items-center gap-3">
-              <p className="max-w-sm text-sm text-muted-foreground">
-                This booking has expired because payment was not completed within
-                24 hours. Please create a new booking.
-              </p>
-              <Button asChild size="sm">
-                <a href={`/${client}`}>Create new booking</a>
-              </Button>
-            </div>
-          )}
           {isClientCancelled && (
             <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />
           )}
@@ -698,6 +687,8 @@ function BookingResultPageContent() {
                     balanceAmount: formatRm(booking.invoice.balanceRm),
                   }))}
             {isClientCancelled && t.bookingCancelledBody}
+            {isExpired &&
+              "This booking has expired because payment was not completed within 24 hours. Please create a new booking."}
             {isFailure && t.paymentNotProcessed}
             {(isConfirmingDeposit || isConfirmingBalance) && t.paymentAccepted}
             {(isConfirmingDeposit || isConfirmingBalance) && confirmingTooLong && (
@@ -714,6 +705,11 @@ function BookingResultPageContent() {
               t.bookingAwaitingPayment}
             {balanceReceiptPending && t.balanceReceiptPending}
           </p>
+          {isExpired && (
+            <Button asChild size="sm">
+              <a href={`/${client}`}>Create new booking</a>
+            </Button>
+          )}
         </div>
         )}
 
