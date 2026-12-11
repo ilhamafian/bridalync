@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SchedulingMode } from "@/schemas/userSchema";
 import type { ActivityItem } from "@/utils/activity";
+import type { PaymentLinkMessaging } from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import {
   getGreeting,
@@ -98,6 +99,7 @@ export function DashboardHome({
   scheduling = "slot",
   requests,
   pendingPayments,
+  paymentLinkMessaging,
   isActivityUnread,
   onOpenActivity,
   onBookingUpdated,
@@ -110,6 +112,7 @@ export function DashboardHome({
   requests: { items: HomeRequestItem[]; total: number } | null;
   /** Receipts waiting for review (first 3) and the total; `null` or none hides the section. */
   pendingPayments: { items: PendingPaymentItem[]; total: number } | null;
+  paymentLinkMessaging: PaymentLinkMessaging;
   isActivityUnread?: (item: ActivityItem) => boolean;
   onOpenActivity?: (item: ActivityItem) => void;
   onBookingUpdated?: (booking: SerializedBooking) => void;
@@ -175,6 +178,7 @@ export function DashboardHome({
                   <HomeRequestCard
                     item={item}
                     className={className}
+                    paymentLinkMessaging={paymentLinkMessaging}
                     onBookingUpdated={onBookingUpdated}
                     onBookingsDeclined={onBookingsDeclined}
                   />

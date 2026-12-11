@@ -19,6 +19,7 @@ import { formatScheduleDate } from "@/components/dashboard/HomeBookingCard";
 import { cn } from "@/lib/utils";
 import { buildInstagramProfileUrl } from "@/utils/booking/clientInfo";
 import { formatRm } from "@/utils/booking/pricing";
+import type { PaymentLinkMessaging } from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import { formatLocationAddress } from "@/utils/session";
 
@@ -33,11 +34,13 @@ export type HomeRequestItem = {
 export function HomeRequestCard({
   item,
   className,
+  paymentLinkMessaging,
   onBookingUpdated,
   onBookingsDeclined,
 }: {
   item: HomeRequestItem;
   className?: string;
+  paymentLinkMessaging: PaymentLinkMessaging;
   onBookingUpdated?: (booking: SerializedBooking) => void;
   onBookingsDeclined?: (ids: string[]) => void;
 }) {
@@ -142,6 +145,7 @@ export function HomeRequestCard({
         booking={booking}
         competingCount={competingCount}
         bookedClashes={bookedClashes}
+        paymentLinkMessaging={paymentLinkMessaging}
         onBookingUpdated={onBookingUpdated}
         onBookingsDeclined={onBookingsDeclined}
       />

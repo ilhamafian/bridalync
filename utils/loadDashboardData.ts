@@ -361,7 +361,10 @@ export async function loadDashboardData(
         time_slots: timeSlots,
         schedule: settings.schedule,
         morning_call: settings.morning_call ?? null,
-        messages: { review_request: settings.messages?.review_request ?? "" },
+        messages: {
+          review_request: settings.messages?.review_request ?? "",
+          payment_link: settings.messages?.payment_link ?? "",
+        },
         client_info: settings.client_info ?? {},
         booking_requests: settings.booking_requests ?? false,
         show_whatsapp_button: settings.show_whatsapp_button ?? true,

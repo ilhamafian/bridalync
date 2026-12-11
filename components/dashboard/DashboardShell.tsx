@@ -44,6 +44,7 @@ import { bookingSessionsOverlap } from "@/utils/booking/availability";
 import { findTravelDayClashes } from "@/utils/booking/travelBuffer";
 import { buildProfilePreviewUrl } from "@/utils/appUrl";
 import { buildHotDateCatalog } from "@/utils/booking/hotDates";
+import type { PaymentLinkMessaging } from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import {
   getBookingDetailsId,
@@ -133,6 +134,20 @@ export function DashboardShell({ data }: { data: DashboardData }) {
     : null;
   const bookingFormId =
     bookingFormTarget?.mode === "edit" ? bookingFormTarget.id : null;
+
+  const paymentLinkMessaging = useMemo<PaymentLinkMessaging>(
+    () => ({
+      appUrl: data.profile.appUrl,
+      freelancerName: data.settings.freelancerName,
+      paymentLinkTemplate:
+        data.settings.initialSettings.messages?.payment_link?.trim() || null,
+    }),
+    [
+      data.profile.appUrl,
+      data.settings.freelancerName,
+      data.settings.initialSettings.messages?.payment_link,
+    ]
+  );
 
   const findBooking = useCallback(
     (id: string | null) =>
@@ -254,6 +269,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
           scheduling={data.scheduling}
           requests={homeRequests}
           pendingPayments={homePendingPayments}
+          paymentLinkMessaging={paymentLinkMessaging}
           isActivityUnread={notifications.isUnread}
           onOpenActivity={notifications.markRead}
           onBookingUpdated={handleBookingSaved}
@@ -371,7 +387,7 @@ export function DashboardShell({ data }: { data: DashboardData }) {
             competingRequests={competingRequests}
             bookedClashes={bookedClashes}
             sameDayBookings={allBookings}
-            appUrl={data.profile.appUrl}
+            paymentLinkMessaging={paymentLinkMessaging}
             onBookingUpdated={handleBookingSaved}
             onBookingsDeclined={handleRequestsDeclined}
           />

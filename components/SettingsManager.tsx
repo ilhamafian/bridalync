@@ -77,7 +77,11 @@ import {
   type TravelRegionMode,
 } from "@/schemas/settingSchema";
 import {
+  buildPaymentLinkMessage,
   buildReviewRequestMessage,
+  DEFAULT_PAYMENT_LINK_TEMPLATE,
+  PAYMENT_LINK_PLACEHOLDERS,
+  PAYMENT_LINK_PLACEHOLDER,
   DEFAULT_REVIEW_REQUEST_TEMPLATE,
   REVIEW_REQUEST_PLACEHOLDERS,
   REVIEW_REQUEST_TEMPLATE_MAX_LENGTH,
@@ -122,7 +126,7 @@ export type SettingsItem = {
   time_slots: TimeSlot[];
   schedule?: ScheduleSetting | null;
   morning_call?: MorningCallSetting | null;
-  messages: { review_request?: string };
+  messages: { review_request?: string; payment_link?: string };
   client_info: ClientInfoSetting;
   booking_requests: boolean;
   show_whatsapp_button?: boolean;
@@ -407,7 +411,12 @@ export function SettingsManager({
     initialSettings.messages?.review_request?.trim() ||
       DEFAULT_REVIEW_REQUEST_TEMPLATE
   );
+  const [paymentLinkTemplate, setPaymentLinkTemplate] = useState(
+    initialSettings.messages?.payment_link?.trim() ||
+      DEFAULT_PAYMENT_LINK_TEMPLATE
+  );
   const reviewTemplateRef = useRef<HTMLTextAreaElement>(null);
+  const paymentLinkTemplateRef = useRef<HTMLTextAreaElement>(null);
 
   const [savingSection, setSavingSection] = useState<SectionKey | null>(null);
   const [sectionError, setSectionError] = useState<Partial<Record<SectionKey, string>>>({});
@@ -527,6 +536,9 @@ export function SettingsManager({
     setMorningCallShowPrice(next.morning_call?.show_price !== false);
     setReviewTemplate(
       next.messages?.review_request?.trim() || DEFAULT_REVIEW_REQUEST_TEMPLATE
+    );
+    setPaymentLinkTemplate(
+      next.messages?.payment_link?.trim() || DEFAULT_PAYMENT_LINK_TEMPLATE
     );
   }
 
@@ -923,11 +935,15 @@ export function SettingsManager({
   }
 
   async function saveMessages() {
-    const template = reviewTemplate.trim();
-    if (template.length > REVIEW_REQUEST_TEMPLATE_MAX_LENGTH) {
+    const review = reviewTemplate.trim();
+    const paymentLink = paymentLinkTemplate.trim();
+    if (
+      review.length > REVIEW_REQUEST_TEMPLATE_MAX_LENGTH ||
+      paymentLink.length > REVIEW_REQUEST_TEMPLATE_MAX_LENGTH
+    ) {
       setSectionError((current) => ({
         ...current,
-        messages: `Keep the message under ${REVIEW_REQUEST_TEMPLATE_MAX_LENGTH} characters.`,
+        messages: `Keep each message under ${REVIEW_REQUEST_TEMPLATE_MAX_LENGTH} characters.`,
       }));
       return;
     }
@@ -935,25 +951,43 @@ export function SettingsManager({
     const saved = await patchSettings("messages", {
       messages: {
         review_request:
-          template === DEFAULT_REVIEW_REQUEST_TEMPLATE ? "" : template,
+          review === DEFAULT_REVIEW_REQUEST_TEMPLATE ? "" : review,
+        payment_link:
+          paymentLink === DEFAULT_PAYMENT_LINK_TEMPLATE ? "" : paymentLink,
       },
     });
     if (saved) router.refresh();
   }
 
-  function insertPlaceholder(token: string) {
-    const textarea = reviewTemplateRef.current;
-    const start = textarea?.selectionStart ?? reviewTemplate.length;
-    const end = textarea?.selectionEnd ?? reviewTemplate.length;
-    setReviewTemplate(
-      (current) => current.slice(0, start) + token + current.slice(end)
-    );
+  function insertIntoTemplate(
+    token: string,
+    textareaRef: React.RefObject<HTMLTextAreaElement | null>,
+    value: string,
+    setValue: React.Dispatch<React.SetStateAction<string>>
+  ) {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? value.length;
+    const end = textarea?.selectionEnd ?? value.length;
+    setValue((current) => current.slice(0, start) + token + current.slice(end));
     requestAnimationFrame(() => {
       if (!textarea) return;
       textarea.focus();
       const caret = start + token.length;
       textarea.setSelectionRange(caret, caret);
     });
+  }
+
+  function insertReviewPlaceholder(token: string) {
+    insertIntoTemplate(token, reviewTemplateRef, reviewTemplate, setReviewTemplate);
+  }
+
+  function insertPaymentLinkPlaceholder(token: string) {
+    insertIntoTemplate(
+      token,
+      paymentLinkTemplateRef,
+      paymentLinkTemplate,
+      setPaymentLinkTemplate
+    );
   }
 
   async function handleStripeConnect() {
@@ -1326,12 +1360,23 @@ export function SettingsManager({
   }
 
   if (category === "messages") {
-    const isDefault = reviewTemplate.trim() === DEFAULT_REVIEW_REQUEST_TEMPLATE;
-    const preview = buildReviewRequestMessage({
+    const reviewIsDefault =
+      reviewTemplate.trim() === DEFAULT_REVIEW_REQUEST_TEMPLATE;
+    const paymentLinkIsDefault =
+      paymentLinkTemplate.trim() === DEFAULT_PAYMENT_LINK_TEMPLATE;
+    const reviewPreview = buildReviewRequestMessage({
       clientName: "Aisyah Rahman",
       freelancerName,
       reviewUrl: "https://bridalync.com/you/review/...",
       template: reviewTemplate,
+    });
+    const paymentLinkPreview = buildPaymentLinkMessage({
+      clientName: "Aisyah Rahman",
+      freelancerName,
+      paymentUrl: "https://bridalync.com/you/bookings/...",
+      eventName: "Nikah & Sanding",
+      bookingDate: "20th August 2026",
+      template: paymentLinkTemplate,
     });
 
     return (
@@ -1360,7 +1405,7 @@ export function SettingsManager({
                   key={token}
                   type="button"
                   title={description}
-                  onClick={() => insertPlaceholder(token)}
+                  onClick={() => insertReviewPlaceholder(token)}
                   className="rounded-full border border-zinc-900/10 bg-white/40 px-2.5 py-1 font-mono text-xs backdrop-blur-sm hover:bg-white/60 dark:border-white/20 dark:bg-white/10 dark:hover:bg-white/15"
                 >
                   {token}
@@ -1375,16 +1420,75 @@ export function SettingsManager({
               type="button"
               variant="outline"
               className="self-start"
-              disabled={isDefault}
+              disabled={reviewIsDefault}
               onClick={() => setReviewTemplate(DEFAULT_REVIEW_REQUEST_TEMPLATE)}
             >
               Reset to default
             </Button>
           </SettingsCard>
         </SettingsSection>
-        <SettingsSection title="Preview">
+        <SettingsSection title="Payment link">
           <SettingsCard >
-            <p className="text-sm break-words whitespace-pre-wrap">{preview}</p>
+            <p className="text-xs text-muted-foreground">
+              Sent on WhatsApp when you share a payment link from booking
+              details, including after you approve a request.
+            </p>
+            <Textarea
+              ref={paymentLinkTemplateRef}
+              className={textareaClassName}
+              value={paymentLinkTemplate}
+              maxLength={REVIEW_REQUEST_TEMPLATE_MAX_LENGTH}
+              onChange={(event) => setPaymentLinkTemplate(event.target.value)}
+              aria-label="Payment link message"
+            />
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_LINK_PLACEHOLDERS.map(({ token, description }) => (
+                <button
+                  key={token}
+                  type="button"
+                  title={description}
+                  onClick={() => insertPaymentLinkPlaceholder(token)}
+                  className="rounded-full border border-zinc-900/10 bg-white/40 px-2.5 py-1 font-mono text-xs backdrop-blur-sm hover:bg-white/60 dark:border-white/20 dark:bg-white/10 dark:hover:bg-white/15"
+                >
+                  {token}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tap a placeholder to insert it. If you leave out{" "}
+              {PAYMENT_LINK_PLACEHOLDER}, the link is added at the end.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start"
+              disabled={paymentLinkIsDefault}
+              onClick={() =>
+                setPaymentLinkTemplate(DEFAULT_PAYMENT_LINK_TEMPLATE)
+              }
+            >
+              Reset to default
+            </Button>
+          </SettingsCard>
+        </SettingsSection>
+        <SettingsSection title="Preview">
+          <SettingsCard className="flex flex-col gap-4">
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                Leave review
+              </p>
+              <p className="text-sm break-words whitespace-pre-wrap">
+                {reviewPreview}
+              </p>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                Payment link
+              </p>
+              <p className="text-sm break-words whitespace-pre-wrap">
+                {paymentLinkPreview}
+              </p>
+            </div>
           </SettingsCard>
         </SettingsSection>
       </SettingsPanel>

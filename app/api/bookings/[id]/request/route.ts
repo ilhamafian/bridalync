@@ -136,7 +136,9 @@ export async function POST(
     const stylistName = user.name;
     runAfterResponse("Booking request WhatsApp", async () => {
       if (approve) {
-        await sendBookingAcceptedWhatsApp(updated, stylistName);
+        if (process.env.WHATSAPP_BOOKING_ACCEPTED_AUTO_SEND === "true") {
+          await sendBookingAcceptedWhatsApp(updated, stylistName);
+        }
       } else {
         await sendBookingRejectedWhatsApp(updated, stylistName);
       }

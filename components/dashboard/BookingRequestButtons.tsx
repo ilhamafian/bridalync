@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconAlertTriangle, IconCheck, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBrandWhatsapp, IconCheck, IconX } from "@tabler/icons-react";
 
 import { formatScheduleDate } from "@/components/dashboard/HomeBookingCard";
 
@@ -19,6 +19,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  buildPaymentLinkWhatsAppUrl,
+  type PaymentLinkMessaging,
+} from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 
 export function formatCompetingRequests(count: number) {
@@ -50,6 +54,7 @@ export function BookingRequestButtons({
   booking,
   competingCount,
   bookedClashes = [],
+  paymentLinkMessaging,
   onBookingUpdated,
   onBookingsDeclined,
   className,
@@ -57,6 +62,7 @@ export function BookingRequestButtons({
   booking: SerializedBooking;
   competingCount: number;
   bookedClashes?: BookedClash[];
+  paymentLinkMessaging?: PaymentLinkMessaging;
   onBookingUpdated?: (booking: SerializedBooking) => void;
   onBookingsDeclined?: (ids: string[]) => void;
   className?: string;
@@ -65,8 +71,23 @@ export function BookingRequestButtons({
   const [working, setWorking] = useState<"approve" | "decline" | null>(null);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
+  const [manualSendOpen, setManualSendOpen] = useState(false);
+  const [approvedBooking, setApprovedBooking] = useState<SerializedBooking | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
   const competingLabel = formatCompetingRequests(competingCount);
+
+  function whatsAppUrlFor(bookingToMessage: SerializedBooking) {
+    const { appUrl, freelancerName, paymentLinkTemplate } =
+      paymentLinkMessaging ?? {};
+    if (!appUrl?.trim()) return null;
+    return buildPaymentLinkWhatsAppUrl(bookingToMessage, {
+      appUrl: appUrl.trim(),
+      freelancerName: freelancerName?.trim() || bookingToMessage.freelancerUsername,
+      template: paymentLinkTemplate,
+    });
+  }
 
   async function respond(action: "approve" | "decline") {
     if (working) return;
@@ -94,6 +115,10 @@ export function BookingRequestButtons({
       }
       setDeclineOpen(false);
       setApproveOpen(false);
+      if (action === "approve" && data.booking) {
+        setApprovedBooking(data.booking as SerializedBooking);
+        setManualSendOpen(true);
+      }
       router.refresh();
     } catch {
       setError("Couldn't reach the server. Check your connection and try again.");
@@ -101,6 +126,8 @@ export function BookingRequestButtons({
       setWorking(null);
     }
   }
+
+  const manualWhatsAppUrl = approvedBooking ? whatsAppUrlFor(approvedBooking) : null;
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -172,8 +199,13 @@ export function BookingRequestButtons({
               <AlertDialogDescription asChild>
                 <div className="flex flex-col gap-2">
                   <p>
-                    {booking.contact.name} will get a WhatsApp message with a link
-                    to pay and confirm the booking.
+                    The slot will be held for them and they&apos;ll need to pay to
+                    confirm the booking.
+                  </p>
+                  <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+                    Meta is reviewing our automatic approval WhatsApp template, so
+                    it may not reach the client right now. After you approve, send
+                    the payment link to {booking.contact.name} yourself on WhatsApp.
                   </p>
                   {competingCount > 0 ? (
                     <p>
@@ -218,6 +250,50 @@ export function BookingRequestButtons({
           </AlertDialogContent>
         </AlertDialog>
       </div>
+
+      <AlertDialog
+        open={manualSendOpen}
+        onOpenChange={(next) => {
+          setManualSendOpen(next);
+          if (!next) setApprovedBooking(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Request approved</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-2">
+                <p>
+                  {approvedBooking?.contact.name ?? booking.contact.name} is
+                  waiting to pay. Meta&apos;s approval WhatsApp template is still
+                  in review, so please send the payment link yourself.
+                </p>
+                {!manualWhatsAppUrl ? (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    This client has no phone number on the booking. Add one in
+                    booking details, then use Send payment link.
+                  </p>
+                ) : null}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-row">
+            <AlertDialogCancel>Done</AlertDialogCancel>
+            {manualWhatsAppUrl ? (
+              <Button asChild size="lg" className="min-h-11 gap-2">
+                <a
+                  href={manualWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <IconBrandWhatsapp className="size-5" />
+                  Send payment link
+                </a>
+              </Button>
+            ) : null}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

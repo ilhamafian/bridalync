@@ -7,9 +7,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   IconAlertTriangle,
+  IconBrandWhatsapp,
   IconCheck,
   IconCopy,
-  IconLink,
   IconPencil,
   IconTrash,
 } from "@tabler/icons-react";
@@ -68,6 +68,10 @@ import {
   bookingToTimelineRows,
 } from "@/components/dashboard/DayTimeline";
 import type { SessionTravelEstimate } from "@/utils/booking/sessionTravel";
+import {
+  buildPaymentLinkWhatsAppUrl,
+  type PaymentLinkMessaging,
+} from "@/utils/booking/messages";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 
 function BookingIdRow({ id }: { id: string }) {
@@ -105,30 +109,29 @@ function BookingIdRow({ id }: { id: string }) {
 
 function PaymentLinkCard({
   booking,
-  appUrl,
+  paymentLinkMessaging,
 }: {
   booking: SerializedBooking;
-  appUrl: string;
+  paymentLinkMessaging: PaymentLinkMessaging;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const balanceOnly = hasPayableBalance(booking);
-  const url = buildBookingPaymentUrl(
-    appUrl,
-    booking.freelancerUsername,
-    booking._id
-  );
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setError(null);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError("Couldn't copy. Long-press the link below to copy it.");
-    }
-  }
+  const appUrl = paymentLinkMessaging.appUrl?.trim() ?? "";
+  const url = appUrl
+    ? buildBookingPaymentUrl(
+        appUrl,
+        booking.freelancerUsername,
+        booking._id
+      )
+    : null;
+  const whatsAppUrl = appUrl
+    ? buildPaymentLinkWhatsAppUrl(booking, {
+        appUrl,
+        freelancerName:
+          paymentLinkMessaging.freelancerName?.trim() ||
+          booking.freelancerUsername,
+        template: paymentLinkMessaging.paymentLinkTemplate,
+      })
+    : null;
 
   return (
     <GlassCard className={cn("flex flex-col gap-3 p-4 text-sm")}>
@@ -147,26 +150,31 @@ function PaymentLinkCard({
                 }. The booking is confirmed once they pay.`
               : `Send this to ${booking.contact.name} to pay the deposit or in full. The booking is confirmed once they pay.`}
         </p>
-        {error ? (
+        {url ? (
           <p className="mt-2 break-all text-xs text-muted-foreground select-all">
             {url}
           </p>
         ) : null}
       </div>
-      <Button
-        type="button"
-        size="lg"
-        className="min-h-11 gap-2"
-        onClick={() => void copyLink()}
-      >
-        {copied ? (
-          <IconCheck className="size-5" />
-        ) : (
-          <IconLink className="size-5" />
-        )}
-        {copied ? "Link copied" : "Copy payment link"}
-      </Button>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {whatsAppUrl ? (
+        <Button asChild size="lg" className="min-h-11 gap-2">
+          <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer">
+            <IconBrandWhatsapp className="size-5" />
+            Send payment link
+          </a>
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="lg"
+          className="min-h-11 gap-2"
+          disabled
+          title="This client has no phone number"
+        >
+          <IconBrandWhatsapp className="size-5" />
+          Send payment link
+        </Button>
+      )}
     </GlassCard>
   );
 }
@@ -262,6 +270,7 @@ function BookingRequestActions({
   travel,
   onBookingUpdated,
   onBookingsDeclined,
+  paymentLinkMessaging,
 }: {
   booking: SerializedBooking;
   competingRequests: SerializedBooking[];
@@ -271,6 +280,7 @@ function BookingRequestActions({
     status: "loading" | "ready" | "error";
     sessions: SessionTravelEstimate[];
   };
+  paymentLinkMessaging: PaymentLinkMessaging;
   onBookingUpdated?: (booking: SerializedBooking) => void;
   onBookingsDeclined?: (ids: string[]) => void;
 }) {
@@ -316,6 +326,7 @@ function BookingRequestActions({
         booking={booking}
         competingCount={competingCount}
         bookedClashes={bookedClashes}
+        paymentLinkMessaging={paymentLinkMessaging}
         onBookingUpdated={onBookingUpdated}
         onBookingsDeclined={onBookingsDeclined}
       />
@@ -474,13 +485,12 @@ export function BookingDetailsPage({
   competingRequests = [],
   bookedClashes = [],
   sameDayBookings = [],
-  appUrl,
+  paymentLinkMessaging,
   onBookingUpdated,
   onBookingsDeclined,
 }: {
   booking: SerializedBooking | null;
-  /** Needed for the payment link; null hides it. */
-  appUrl: string | null;
+  paymentLinkMessaging: PaymentLinkMessaging;
   /** Other open requests that clash with this booking (declined if it's approved). */
   competingRequests?: SerializedBooking[];
   /** Booked clients on this request's travel days (kept if it's approved). */
@@ -573,6 +583,7 @@ export function BookingDetailsPage({
           bookedClashes={bookedClashes}
           sameDayBookings={sameDayBookings}
           travel={travel}
+          paymentLinkMessaging={paymentLinkMessaging}
           onBookingUpdated={onBookingUpdated}
           onBookingsDeclined={onBookingsDeclined}
         />
@@ -585,11 +596,14 @@ export function BookingDetailsPage({
         />
       ) : null}
 
-      {appUrl &&
+      {paymentLinkMessaging.appUrl &&
       booking.depositVerificationStatus !== "pending" &&
       booking.balanceVerificationStatus !== "pending" &&
       (awaitsClientPayment(booking) || hasPayableBalance(booking)) ? (
-        <PaymentLinkCard booking={booking} appUrl={appUrl} />
+        <PaymentLinkCard
+          booking={booking}
+          paymentLinkMessaging={paymentLinkMessaging}
+        />
       ) : null}
 
       <div className="flex flex-col gap-4 @4xl/main:grid @4xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl/main:items-start @4xl/main:gap-8">

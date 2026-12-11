@@ -178,6 +178,8 @@ export const invoiceSettingSchema = z.object({
 export const messageSettingSchema = z.object({
   /** WhatsApp "Leave Review" template; blank/unset = `DEFAULT_REVIEW_REQUEST_TEMPLATE`. */
   review_request: z.string().max(1000).optional(),
+  /** WhatsApp message when sending a payment link; blank/unset = `DEFAULT_PAYMENT_LINK_TEMPLATE`. */
+  payment_link: z.string().max(1000).optional(),
 });
 
 export const timeOfDaySchema = z.string().regex(hhmm, "Expected HH:mm");
