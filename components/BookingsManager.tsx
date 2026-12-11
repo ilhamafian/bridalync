@@ -120,6 +120,7 @@ function matchesBookingFilter(
       return (
         booking.status !== "cancelled" &&
         booking.status !== "failed" &&
+        booking.status !== "expired" &&
         !isBookingFinished(booking)
       );
     case "requests":
@@ -247,6 +248,8 @@ function statusLabel(booking: SerializedBooking) {
       return "Enquiry";
     case "failed":
       return "Payment failed";
+    case "expired":
+      return "Expired";
     default:
       return booking.status;
   }
@@ -286,6 +289,7 @@ function statusBadgeVariant(
       return "success";
     case "cancelled":
     case "failed":
+    case "expired":
       return "destructive";
     default:
       return "outline";

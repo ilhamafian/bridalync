@@ -4,6 +4,7 @@ import {
   type PersistedBooking,
 } from "@/schemas/bookingSchema";
 import { getMoodboardPrefix } from "@/utils/booking/clientInfo";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 import {
   applyPaymentOption,
   getPlatformFeeForCharge,
@@ -32,10 +33,15 @@ export function bookingMatchesClient(
 export function isClientEditable(booking: {
   status: Booking["status"];
   source?: Booking["source"];
+  requestApprovedAt?: Date | string;
+  depositPaidAt?: Date | string;
+  collectedRm?: number;
+  depositVerificationStatus?: Booking["depositVerificationStatus"];
 }) {
   return (
     !isCalendarImport(booking.source) &&
-    CLIENT_EDITABLE_STATUSES.has(booking.status)
+    CLIENT_EDITABLE_STATUSES.has(booking.status) &&
+    !isApprovedBookingExpired(booking)
   );
 }
 

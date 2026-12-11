@@ -245,6 +245,7 @@ export const bookingSchema = z.object({
     "failed",
     "enquiry",
     "cancelled",
+    "expired",
   ]),
   /** Set when the stylist approved a booking request; the client then pays from the booking page. */
   requestApprovedAt: z.coerce.date().optional(),

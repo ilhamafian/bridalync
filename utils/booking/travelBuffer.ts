@@ -5,6 +5,7 @@ import {
   SLOT_HOLDING_STATUSES,
   toDateKey,
 } from "@/utils/booking/availability";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 
 type BufferSession = {
   date: Date | string;
@@ -15,6 +16,10 @@ type BufferSession = {
 type BufferBooking = {
   status: Booking["status"];
   sessions: BufferSession[];
+  requestApprovedAt?: Date | string;
+  depositPaidAt?: Date | string;
+  collectedRm?: number;
+  depositVerificationStatus?: string;
 };
 
 function shiftDateKey(dateKey: string, days: number): string {
@@ -51,7 +56,12 @@ export function getTravelBufferDateKeys(
   if (!regions?.length) return keys;
 
   for (const booking of bookings) {
-    if (!SLOT_HOLDING_STATUSES.includes(booking.status)) continue;
+    if (
+      !SLOT_HOLDING_STATUSES.includes(booking.status) ||
+      isApprovedBookingExpired(booking)
+    ) {
+      continue;
+    }
     for (const key of getBookingBufferDateKeys(booking, regions)) keys.add(key);
   }
   return keys;

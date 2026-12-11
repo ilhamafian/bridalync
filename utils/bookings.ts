@@ -9,6 +9,9 @@ import {
   type PersistedBooking,
 } from "@/schemas/bookingSchema";
 import { bookingSessionsOverlap } from "@/utils/booking/availability";
+import {
+  isApprovedBookingExpired,
+} from "@/utils/booking/expiry";
 import { awaitsClientPayment } from "@/utils/booking/paymentLink";
 import { resolveSessionRegions } from "@/utils/booking/region.server";
 import { showsMorningCallPrice } from "@/utils/booking/morningCall";
@@ -218,15 +221,35 @@ export async function confirmBookingBalancePayment(
   return booking;
 }
 
+export async function expireBookingIfNeeded(
+  bookingId: string,
+  now: Date = new Date()
+) {
+  if (!ObjectId.isValid(bookingId)) return false;
+  return bookingModel.expireOverdueBooking(bookingId, now);
+}
+
 export async function rejectManualDepositPayment(bookingId: string) {
   if (!ObjectId.isValid(bookingId)) return null;
 
   const existing = await getBookingById(bookingId);
+  const expiredAfterReject =
+    existing != null &&
+    isApprovedBookingExpired({
+      ...existing,
+      depositVerificationStatus: "rejected",
+    });
+  const nextStatus = expiredAfterReject
+    ? "expired"
+    : existing && awaitsClientPayment(existing)
+      ? "pending"
+      : "failed";
+
   await bookingModel.update(
     bookingId,
     {
-      // Approved requests / payment links stay payable so the client can upload another receipt.
-      status: existing && awaitsClientPayment(existing) ? "pending" : "failed",
+      // Approved requests / payment links stay payable unless past their 24h expiry.
+      status: nextStatus,
       depositVerificationStatus: "rejected",
     },
     bookingSchema.pick({
@@ -331,7 +354,7 @@ export async function attachManualDepositReceipt(
 ) {
   if (!ObjectId.isValid(bookingId)) return null;
 
-  await bookingModel.update(
+  const attached = await bookingModel.attachManualDepositReceiptIfPayable(
     bookingId,
     {
       paymentChannel: "manual_transfer",
@@ -347,6 +370,7 @@ export async function attachManualDepositReceipt(
     })
   );
 
+  if (!attached) return null;
   return getBookingById(bookingId);
 }
 

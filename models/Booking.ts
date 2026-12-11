@@ -9,6 +9,10 @@ import {
   type Booking,
 } from "@/schemas/bookingSchema";
 import type { RegionId } from "@/schemas/settingSchema";
+import {
+  APPROVED_BOOKING_EXPIRY_MS,
+  buildOverdueApprovedBookingFilter,
+} from "@/utils/booking/expiry";
 
 class BookingModel extends ModelBase<Booking> {
   protected collectionName = "bookings";
@@ -73,6 +77,57 @@ class BookingModel extends ModelBase<Booking> {
     if (Object.keys(unsetDoc).length > 0) update.$unset = unsetDoc;
     const collection = await this.getCollection();
     return collection.updateOne(this.buildIdFilter(id), update);
+  }
+
+  /** Atomically marks a single overdue approved booking as `expired`. */
+  async expireOverdueBooking(id: string, now: Date = new Date()): Promise<boolean> {
+    if (!ObjectId.isValid(id)) return false;
+    const collection = await this.getCollection();
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id), ...buildOverdueApprovedBookingFilter(now) },
+      { $set: { status: "expired", updated_at: now } }
+    );
+    return result.modifiedCount > 0;
+  }
+
+  /** Atomically marks all overdue approved unpaid bookings as `expired`. */
+  async expireOverdueBookings(now: Date = new Date()): Promise<number> {
+    const collection = await this.getCollection();
+    const result = await collection.updateMany(
+      buildOverdueApprovedBookingFilter(now),
+      { $set: { status: "expired", updated_at: now } }
+    );
+    return result.modifiedCount;
+  }
+
+  /**
+   * Atomically attaches a manual deposit receipt only if the booking is still
+   * `pending`, has no receipt already pending, and has not passed its 24h expiry.
+   */
+  async attachManualDepositReceiptIfPayable(
+    id: string,
+    updateData: Partial<Booking>,
+    schema: ZodSchema<Partial<Booking>>,
+    now: Date = new Date()
+  ): Promise<boolean> {
+    if (!ObjectId.isValid(id)) return false;
+    const validated = schema.parse(updateData);
+    const cutoff = new Date(now.getTime() - APPROVED_BOOKING_EXPIRY_MS);
+    const collection = await this.getCollection();
+    const result = await collection.updateOne(
+      {
+        _id: new ObjectId(id),
+        status: "pending",
+        depositVerificationStatus: { $ne: "pending" },
+        $or: [
+          { requestApprovedAt: { $exists: false } },
+          { requestApprovedAt: null as never },
+          { requestApprovedAt: { $gt: cutoff } },
+        ],
+      },
+      { $set: { ...validated, updated_at: now } }
+    );
+    return result.modifiedCount > 0;
   }
 }
 

@@ -25,6 +25,7 @@ import {
   resolveRequestPaymentOption,
 } from "@/utils/booking/pricing";
 import { cn } from "@/lib/utils";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 import { awaitsClientPayment } from "@/utils/booking/paymentLink";
 import {
   buildBookingResultMessage,
@@ -486,10 +487,11 @@ function BookingResultPageContent() {
     );
   }
 
+  const isExpired = isApprovedBookingExpired(booking);
   const isSuccess = booking.status === "confirmed";
   const isCompleted = booking.status === "completed";
   const isFailure = booking.status === "failed";
-  const isPending = booking.status === "pending";
+  const isPending = booking.status === "pending" && !isExpired;
   const awaitingManualVerification =
     isPending &&
     booking.paymentChannel === "manual_transfer" &&
@@ -615,6 +617,18 @@ function BookingResultPageContent() {
             <CheckCircle2Icon className="size-12 text-rose-900 dark:text-rose-400" />
           )}
           {isFailure && <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />}
+          {isExpired && <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />}
+          {isExpired && (
+            <div className="flex flex-col items-center gap-3">
+              <p className="max-w-sm text-sm text-muted-foreground">
+                This booking has expired because payment was not completed within
+                24 hours. Please create a new booking.
+              </p>
+              <Button asChild size="sm">
+                <a href={`/${client}`}>Create new booking</a>
+              </Button>
+            </div>
+          )}
           {isClientCancelled && (
             <XCircleIcon className="size-12 text-rose-900 dark:text-rose-400" />
           )}
@@ -644,6 +658,7 @@ function BookingResultPageContent() {
               outstandingBalance &&
               t.bookingConfirmed}
             {isFailure && t.paymentFailed}
+            {isExpired && "Booking expired"}
             {isClientCancelled && t.bookingCancelledTitle}
             {awaitingManualVerification && t.bookingPending}
             {isPending &&

@@ -7,6 +7,7 @@ import {
   paymentSettingSchema,
 } from "@/schemas/settingSchema";
 import { createResponse, handleError } from "@/utils/apiHelper";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 import {
   awaitsClientPayment,
   isDashboardPaymentLink,
@@ -14,6 +15,7 @@ import {
 import { resolveRequestPaymentOption } from "@/utils/booking/pricing";
 import {
   attachManualDepositReceipt,
+  expireBookingIfNeeded,
   getBookingById,
 } from "@/utils/bookings";
 import { prepareFileForUpload } from "@/utils/image/upload";
@@ -38,6 +40,14 @@ export async function POST(
       booking.freelancerUsername !== client.toLowerCase()
     ) {
       return createResponse({ error: "Booking not found" }, 404);
+    }
+
+    if (isApprovedBookingExpired(booking)) {
+      await expireBookingIfNeeded(id);
+      return createResponse(
+        { error: "This booking has expired. Please create a new booking." },
+        409
+      );
     }
 
     if (!awaitsClientPayment(booking)) {
@@ -101,15 +111,21 @@ export async function POST(
         );
 
     const updated = await attachManualDepositReceipt(id, blob.url, paymentOption);
-    if (updated) {
-      runAfterResponse("Receipt push", () =>
-        notifyDepositReceiptSubmitted(
-          updated,
-          paymentOption === "full" ? updated.invoice.totalRm : updated.invoice.depositRm,
-          paymentOption === "full"
-        )
+    if (!updated) {
+      await expireBookingIfNeeded(id);
+      return createResponse(
+        { error: "This booking has expired or can no longer be paid." },
+        409
       );
     }
+
+    runAfterResponse("Receipt push", () =>
+      notifyDepositReceiptSubmitted(
+        updated,
+        paymentOption === "full" ? updated.invoice.totalRm : updated.invoice.depositRm,
+        paymentOption === "full"
+      )
+    );
 
     return createResponse(
       {

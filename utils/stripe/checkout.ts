@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { getAppUrl } from "@/utils/appUrl";
 import type { PersistedBooking } from "@/schemas/bookingSchema";
+import { getApprovedBookingExpiryDate } from "@/utils/booking/expiry";
 import { awaitsClientPayment } from "@/utils/booking/paymentLink";
 import { getPlatformFeeForCharge } from "@/utils/booking/pricing";
 import {
@@ -119,9 +120,20 @@ export async function createDepositCheckoutSession(input: {
     ? `Bridalync full payment — ${input.booking.packageNames} (${input.freelancerUsername})`
     : `Bridalync deposit — ${input.booking.packageNames} (${input.freelancerUsername})`;
 
+  const expiryDate = getApprovedBookingExpiryDate(input.booking);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const minStripeExpirySec = nowSec + 31 * 60;
+  const maxStripeExpirySec = nowSec + 23 * 60 * 60 + 55 * 60;
+  const expirySec = expiryDate ? Math.floor(expiryDate.getTime() / 1000) : null;
+  const stripeExpiresAt =
+    expirySec !== null && expirySec >= minStripeExpirySec
+      ? Math.min(expirySec, maxStripeExpirySec)
+      : undefined;
+
   const session = await createConnectedCheckoutSession(
     {
       mode: "payment",
+      ...(stripeExpiresAt ? { expires_at: stripeExpiresAt } : {}),
       customer_email: input.booking.contact.email,
       line_items: [
         {

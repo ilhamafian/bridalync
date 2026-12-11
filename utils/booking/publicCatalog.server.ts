@@ -15,6 +15,7 @@ import {
   SLOT_HOLDING_STATUSES,
   toDateKey,
 } from "@/utils/booking/availability";
+import { buildActiveSlotHoldingFilter } from "@/utils/booking/expiry";
 import {
   getEffectiveBookingUntil,
   getEffectiveMaxBookingYear,
@@ -53,7 +54,7 @@ export async function loadPublicBookingCatalog(
     new AddOnModel().getAddOnsByUserId(userId),
     bookingModel.find({
       freelancerUserId: userId,
-      status: { $in: SLOT_HOLDING_STATUSES },
+      ...buildActiveSlotHoldingFilter(),
     }),
   ]);
 

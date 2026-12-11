@@ -311,6 +311,7 @@ const UNPAID_STATUS_LABELS: Partial<Record<DashboardStatus, string>> = {
   pending: "Awaiting payment",
   failed: "Payment failed",
   enquiry: "Enquiry",
+  expired: "Expired",
 };
 
 /**

@@ -11,11 +11,16 @@ import {
   applyPaymentOption,
   resolveRequestPaymentOption,
 } from "@/utils/booking/pricing";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 import {
   awaitsClientPayment,
   isDashboardPaymentLink,
 } from "@/utils/booking/paymentLink";
-import { getBookingById, markBookingPaymentFailed } from "@/utils/bookings";
+import {
+  expireBookingIfNeeded,
+  getBookingById,
+  markBookingPaymentFailed,
+} from "@/utils/bookings";
 import {
   createBalanceCheckoutSession,
   createDepositCheckoutSession,
@@ -52,6 +57,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (purpose === "deposit") {
+      if (isApprovedBookingExpired(booking)) {
+        await expireBookingIfNeeded(bookingId);
+        return createResponse(
+          { error: "This booking has expired. Please create a new booking." },
+          409
+        );
+      }
       if (booking.status !== "pending") {
         return createResponse({ error: "Booking can no longer be paid." }, 409);
       }

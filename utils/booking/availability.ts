@@ -1,5 +1,6 @@
 import type { Booking } from "@/schemas/bookingSchema";
 import type { TimeSlot } from "@/schemas/settingSchema";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 
 export type PublicBookedSlot = {
   date: string;
@@ -76,12 +77,23 @@ export function timeRangesOverlap(left: TimeSlot, right: TimeSlot) {
 }
 
 export function getOccupiedSlotsFromBookings(
-  bookings: Pick<Booking, "status" | "sessions">[]
+  bookings: Pick<
+    Booking,
+    | "status"
+    | "sessions"
+    | "requestApprovedAt"
+    | "depositPaidAt"
+    | "collectedRm"
+    | "depositVerificationStatus"
+  >[]
 ): PublicBookedSlot[] {
   const occupied: PublicBookedSlot[] = [];
 
   for (const booking of bookings) {
-    if (!BLOCKING_BOOKING_STATUSES.has(booking.status)) {
+    if (
+      !BLOCKING_BOOKING_STATUSES.has(booking.status) ||
+      isApprovedBookingExpired(booking)
+    ) {
       continue;
     }
 

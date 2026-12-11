@@ -16,6 +16,7 @@ import {
   SLOT_HOLDING_STATUSES,
   toDateKey,
 } from "@/utils/booking/availability";
+import { buildActiveSlotHoldingFilter } from "@/utils/booking/expiry";
 import {
   getEffectiveBookingUntil,
   isPastBookingWindow,
@@ -313,7 +314,7 @@ async function loadOccupancy(
   }
   const bookingQuery = {
     freelancerUserId,
-    status: { $in: SLOT_HOLDING_STATUSES },
+    ...buildActiveSlotHoldingFilter(),
   };
   const blockedDateQuery = { user_id: freelancerUserId, date: { $in: dateKeys } };
   const blockedSlotQuery = { user_id: freelancerUserId, date: { $in: dateKeys } };
@@ -418,7 +419,7 @@ async function assertListedSlotsAvailable(
     await Promise.all([
       bookingModel.find({
         freelancerUserId,
-        status: { $in: SLOT_HOLDING_STATUSES },
+        ...buildActiveSlotHoldingFilter(),
       }),
       blockedDateModel.findByUserIdAndDates(freelancerUserId, sessionDateKeys),
       blockedSlotModel.findByUserIdAndDates(freelancerUserId, sessionDateKeys),

@@ -1,9 +1,14 @@
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
+
 type PayableBooking = {
   status: string;
   paymentOption?: "deposit" | "full";
   invoice: { balanceRm: number };
   requestApprovedAt?: Date | string;
   paymentLinkAt?: Date | string;
+  depositPaidAt?: Date | string;
+  collectedRm?: number;
+  depositVerificationStatus?: string;
 };
 
 /**
@@ -18,7 +23,13 @@ export function isDashboardPaymentLink(booking: {
   return Boolean(booking.paymentLinkAt) && !booking.requestApprovedAt;
 }
 
-export function awaitsClientPayment(booking: PayableBooking): boolean {
+export function awaitsClientPayment(
+  booking: PayableBooking,
+  now: Date = new Date()
+): boolean {
+  if (isApprovedBookingExpired(booking, now)) {
+    return false;
+  }
   return (
     booking.status === "pending" &&
     Boolean(booking.requestApprovedAt || booking.paymentLinkAt)

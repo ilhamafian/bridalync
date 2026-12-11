@@ -72,6 +72,8 @@ export function bookingStatusText(booking: SerializedBooking) {
       return "Enquiry";
     case "failed":
       return "Payment failed";
+    case "expired":
+      return "Expired";
     default:
       return booking.status;
   }
@@ -85,6 +87,7 @@ function statusBadgeVariant(status: SerializedBooking["status"]): BadgeVariant {
       return "success";
     case "cancelled":
     case "failed":
+    case "expired":
       return "destructive";
     default:
       return "outline";

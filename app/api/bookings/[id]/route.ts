@@ -4,10 +4,12 @@ import { SettingModel } from "@/models/Setting";
 import { UserModel } from "@/models/User";
 import {
   deleteBooking,
+  expireBookingIfNeeded,
   getBookingById,
   updateBookingStatus,
   updateDashboardBooking,
 } from "@/utils/bookings";
+import { isApprovedBookingExpired } from "@/utils/booking/expiry";
 import {
   dashboardBookingUpdateSchema,
   isCalendarImport,
@@ -69,6 +71,7 @@ const UNPAID_STATUSES = new Set<Booking["status"]>([
   "pending",
   "failed",
   "enquiry",
+  "expired",
 ]);
 
 async function getAuthorizedOwnerId() {
@@ -95,6 +98,15 @@ export async function GET(
 
     if (!booking || booking.freelancerUsername !== freelancerUsername) {
       return createResponse({ error: "Booking not found" }, 404);
+    }
+
+    if (booking.status === "pending" && isApprovedBookingExpired(booking)) {
+      await expireBookingIfNeeded(id);
+      const refreshed = (await getBookingById(id)) ?? {
+        ...booking,
+        status: "expired" as const,
+      };
+      return createResponse(await toClientFacingBooking(refreshed));
     }
 
     return createResponse(await toClientFacingBooking(booking));
