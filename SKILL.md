@@ -1,4 +1,4 @@
----
+---  
 name: react-bits-pro
 description: >
   Install and integrate React Bits Pro components, marketing blocks, App UI
