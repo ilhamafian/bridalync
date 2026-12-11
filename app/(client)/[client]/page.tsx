@@ -2982,129 +2982,133 @@ export default function ClientPage() {
                         }}
                       />
                     </CardContent>
-                    <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
-                      <div className="flex flex-col gap-1.5">
-                        <Label className="text-sm font-medium">
-                          {t.bookingLocation}
-                        </Label>
-                        <SessionLocationPicker
-                          embedded
-                          baseAddress={baseAddress}
-                          walkInMode={selectedWalkInMode}
-                          walkIn={draftWalkIn}
-                          onWalkInChange={(value) => {
-                            setDraftWalkIn(value);
-                            if (value) setDraftLocation(null);
-                          }}
-                          location={draftLocation}
-                          onLocationChange={(location) => {
-                            setDraftWalkIn(false);
-                            setDraftLocation(location);
-                          }}
-                          helperText={draftLocationHelperText}
-                          showSameLocationToggle={eventSessions.length > 1}
-                          sameLocationForAll={sameLocationForAll}
-                          onSameLocationForAllChange={(value) => {
-                            setSameLocationForAll(value);
-                            if (value) {
-                              const previous = sessions[0];
-                              if (!previous) return;
-                              setDraftWalkIn(previous.walk_in === true);
-                              setDraftLocation(
-                                previous.walk_in
-                                  ? null
-                                  : previous.location ?? null
-                              );
-                              return;
-                            }
-                            if (sessions.length > 0) {
-                              setDraftLocation(null);
-                              setDraftWalkIn(selectedWalkInMode === "only");
-                            }
-                          }}
-                        />
-                      </div>
-                      {regionMessage ? (
-                        <p
-                          className={cn(
-                            "text-sm",
-                            regionMessage.isError
-                              ? "text-destructive"
-                              : "text-muted-foreground"
-                          )}
-                        >
-                          {regionMessage.text}
-                        </p>
-                      ) : null}
-                    </CardFooter>
-                    {draftLocationSet ? (
+                    {slotMode && selectedDate ? (
                       <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
-                        {slotMode ? (
-                          <>
-                            <p className="text-sm font-medium text-foreground">
-                              {t.availableSlots}
+                        <p className="text-sm font-medium text-foreground">
+                          {t.availableSlots}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                          {timeSlots.map((slot) => {
+                            const slotTaken = isSlotTaken(
+                              selectedDate,
+                              slot,
+                              bookedSlots,
+                              sessions
+                            );
+                            const selected = isSlotSelected(slot);
+                            return (
+                              <Button
+                                key={`${slot.startTime}-${slot.endTime}`}
+                                type="button"
+                                variant={selected ? "default" : "outline"}
+                                size="lg"
+                                aria-pressed={selected}
+                                disabled={!selectedDate || slotTaken}
+                                className={cn(
+                                  "h-8 w-full",
+                                  selected &&
+                                    "bg-rose-800 text-white hover:bg-rose-800/90 hover:text-white",
+                                  slotTaken && "opacity-50"
+                                )}
+                                onClick={() => {
+                                  setPickedSlot(selected ? null : slot);
+                                  if (!selected) setReadyBy("");
+                                }}
+                              >
+                                {formatTimeSlot(slot)}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                        {selectedDateKey &&
+                        timeSlots.every((slot) =>
+                          isSlotTaken(selectedDate, slot, bookedSlots, sessions)
+                        ) ? (
+                          <p className="text-sm text-muted-foreground">
+                            {t.allSlotsBooked}
+                          </p>
+                        ) : null}
+                        {selectedTimeSlot ? (
+                          <div className="flex flex-col gap-1.5 pt-1">
+                            <Label htmlFor="ready-by" className="text-sm font-medium">
+                              {t.readyByLabel}
+                            </Label>
+                            <Input
+                              id="ready-by"
+                              type="time"
+                              value={readyBy}
+                              onChange={(event) => setReadyBy(event.target.value)}
+                              className="bg-white/50 dark:bg-white/10"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              {t.readyByHelper}
                             </p>
-                            <div className="grid grid-cols-2 gap-3">
-                              {timeSlots.map((slot) => {
-                                const slotTaken = isSlotTaken(
-                                  selectedDate,
-                                  slot,
-                                  bookedSlots,
-                                  sessions
+                          </div>
+                        ) : null}
+                        {scheduleNotice ? (
+                          <p className="text-sm text-destructive">{scheduleNotice}</p>
+                        ) : null}
+                      </CardFooter>
+                    ) : null}
+                    {!slotMode || selectedTimeSlot ? (
+                      <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
+                        <div className="flex flex-col gap-1.5">
+                          <Label className="text-sm font-medium">
+                            {t.bookingLocation}
+                          </Label>
+                          <SessionLocationPicker
+                            embedded
+                            baseAddress={baseAddress}
+                            walkInMode={selectedWalkInMode}
+                            walkIn={draftWalkIn}
+                            onWalkInChange={(value) => {
+                              setDraftWalkIn(value);
+                              if (value) setDraftLocation(null);
+                            }}
+                            location={draftLocation}
+                            onLocationChange={(location) => {
+                              setDraftWalkIn(false);
+                              setDraftLocation(location);
+                            }}
+                            helperText={draftLocationHelperText}
+                            showSameLocationToggle={eventSessions.length > 1}
+                            sameLocationForAll={sameLocationForAll}
+                            onSameLocationForAllChange={(value) => {
+                              setSameLocationForAll(value);
+                              if (value) {
+                                const previous = sessions[0];
+                                if (!previous) return;
+                                setDraftWalkIn(previous.walk_in === true);
+                                setDraftLocation(
+                                  previous.walk_in
+                                    ? null
+                                    : previous.location ?? null
                                 );
-                                const selected = isSlotSelected(slot);
-                                return (
-                                  <Button
-                                    key={`${slot.startTime}-${slot.endTime}`}
-                                    type="button"
-                                    variant={selected ? "default" : "outline"}
-                                    size="lg"
-                                    aria-pressed={selected}
-                                    disabled={!selectedDate || slotTaken}
-                                    className={cn(
-                                      "h-8 w-full",
-                                      selected &&
-                                        "bg-rose-800 text-white hover:bg-rose-800/90 hover:text-white",
-                                      slotTaken && "opacity-50"
-                                    )}
-                                    onClick={() => {
-                                      setPickedSlot(selected ? null : slot);
-                                      if (!selected) setReadyBy("");
-                                    }}
-                                  >
-                                    {formatTimeSlot(slot)}
-                                  </Button>
-                                );
-                              })}
-                            </div>
-                            {selectedDateKey &&
-                            timeSlots.every((slot) =>
-                              isSlotTaken(selectedDate, slot, bookedSlots, sessions)
-                            ) ? (
-                              <p className="text-sm text-muted-foreground">
-                                {t.allSlotsBooked}
-                              </p>
-                            ) : null}
-                            {selectedTimeSlot ? (
-                              <div className="flex flex-col gap-1.5 pt-1">
-                                <Label htmlFor="ready-by" className="text-sm font-medium">
-                                  {t.readyByLabel}
-                                </Label>
-                                <Input
-                                  id="ready-by"
-                                  type="time"
-                                  value={readyBy}
-                                  onChange={(event) => setReadyBy(event.target.value)}
-                                  className="bg-white/50 dark:bg-white/10"
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                  {t.readyByHelper}
-                                </p>
-                              </div>
-                            ) : null}
-                          </>
-                        ) : (
-                        <>
+                                return;
+                              }
+                              if (sessions.length > 0) {
+                                setDraftLocation(null);
+                                setDraftWalkIn(selectedWalkInMode === "only");
+                              }
+                            }}
+                          />
+                        </div>
+                        {regionMessage ? (
+                          <p
+                            className={cn(
+                              "text-sm",
+                              regionMessage.isError
+                                ? "text-destructive"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {regionMessage.text}
+                          </p>
+                        ) : null}
+                      </CardFooter>
+                    ) : null}
+                    {!slotMode && draftLocationSet ? (
+                      <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
                         <div className="flex flex-col gap-1.5">
                           <Label className="text-sm font-medium">{t.readyByLabel}</Label>
                           <Popover open={readyByOpen} onOpenChange={setReadyByOpen}>
@@ -3190,8 +3194,6 @@ export default function ClientPage() {
                         readyByOptions.every((option) => !option.available) ? (
                           <p className="text-sm text-muted-foreground">{t.allSlotsBooked}</p>
                         ) : null}
-                        </>
-                        )}
                         {scheduleNotice ? (
                           <p className="text-sm text-destructive">{scheduleNotice}</p>
                         ) : null}
