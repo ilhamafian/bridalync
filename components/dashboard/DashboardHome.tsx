@@ -113,7 +113,11 @@ export function DashboardHome({
   onBookingsDeclined?: (ids: string[]) => void;
 }) {
   const greeting = useLocalGreeting();
-  const showToday = todaysSchedule.length > 0;
+  // Today's timeline keeps finished sessions, but once all of them are done
+  // Home goes back to the next upcoming bookings.
+  const showToday = todaysSchedule.some(
+    (item) => item.scheduleStatus !== "completed"
+  );
   const bookings = showToday ? todaysSchedule : upcoming;
   const todayRows = useMemo(
     () => scheduleItemsToTimelineRows(todaysSchedule),

@@ -29,6 +29,8 @@ export type ScheduleItem = {
   date: string;
   startTime: string;
   endTime: string;
+  /** When the client needs to be done (HH:mm), if they gave one. */
+  readyBy?: string;
   scheduleStatus: ScheduleStatus;
   bookingStatus: Booking["status"];
   location: ScheduleLocation | null;
@@ -223,6 +225,7 @@ export function flattenScheduleItems(
         date: session.date,
         startTime: session.time_slot.startTime,
         endTime: session.time_slot.endTime,
+        ...(session.ready_by ? { readyBy: session.ready_by } : {}),
         scheduleStatus: getScheduleStatus({
           now,
           startsAt,
@@ -243,13 +246,9 @@ export function flattenScheduleItems(
   return items.sort((a, b) => a.startsAtMs - b.startsAtMs);
 }
 
-/** Today's sessions that haven't finished yet. */
+/** Every session today, including the ones that already finished. */
 export function getTodaysSchedule(items: ScheduleItem[], now = new Date()) {
-  return items.filter(
-    (item) =>
-      isSameLocalDay(new Date(item.date), now) &&
-      item.scheduleStatus !== "completed"
-  );
+  return items.filter((item) => isSameLocalDay(new Date(item.date), now));
 }
 
 export function getNextUpcomingBooking(

@@ -72,6 +72,21 @@ export function shortPlaceName(
   return parts[parts.length - 2] ?? parts[parts.length - 1] ?? venue;
 }
 
+/** Venue and area, for the day timeline ("Ghazi House, Hulu Langat"). */
+export function detailedPlaceName(
+  location:
+    | Pick<Address, "formattedAddress" | "displayName" | "addressComponents">
+    | null
+    | undefined
+): string | null {
+  if (!location) return null;
+  const area = shortPlaceName(location);
+  const venue = getVenueName(location);
+  if (!venue) return area;
+  if (!area || venue.toLowerCase().includes(area.toLowerCase())) return venue;
+  return `${venue}, ${area}`;
+}
+
 export function formatLocationAddress(
   location: Pick<Address, "formattedAddress" | "displayName">
 ): string {
