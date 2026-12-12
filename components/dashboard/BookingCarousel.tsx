@@ -43,12 +43,30 @@ export function CardCarousel<T>({
 
   // Single-slide carousels (days) size to the slide in view instead of the
   // tallest slide, so a short day doesn't leave empty space under it.
+  // The height and `onActiveChange` only follow once the swipe has settled,
+  // so nothing re-renders or re-lays out while the finger is moving.
   const [trackHeight, setTrackHeight] = useState<number | null>(null);
+  const [settledIndex, setSettledIndex] = useState(0);
+  const settleTimerRef = useRef<number | null>(null);
+  const onActiveChangeRef = useRef(onActiveChange);
+
+  useEffect(() => {
+    onActiveChangeRef.current = onActiveChange;
+  }, [onActiveChange]);
+
+  useEffect(
+    () => () => {
+      if (settleTimerRef.current != null) {
+        window.clearTimeout(settleTimerRef.current);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!singleSlide) return;
     const track = trackRef.current;
-    const slide = track?.children[activeIndex] as HTMLElement | undefined;
+    const slide = track?.children[settledIndex] as HTMLElement | undefined;
     if (!track || !slide) return;
 
     const style = getComputedStyle(track);
@@ -60,7 +78,7 @@ export function CardCarousel<T>({
     const observer = new ResizeObserver(update);
     observer.observe(slide);
     return () => observer.disconnect();
-  }, [singleSlide, activeIndex, items.length]);
+  }, [singleSlide, settledIndex, items.length]);
 
   function handleScroll() {
     const track = trackRef.current;
@@ -72,7 +90,16 @@ export function CardCarousel<T>({
       items.length - 1
     );
     setActiveIndex(index);
-    onActiveChange?.(index);
+
+    if (!singleSlide) return;
+    if (settleTimerRef.current != null) {
+      window.clearTimeout(settleTimerRef.current);
+    }
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = null;
+      setSettledIndex(index);
+      onActiveChangeRef.current?.(index);
+    }, 120);
   }
 
   function scrollToIndex(index: number) {
@@ -101,7 +128,7 @@ export function CardCarousel<T>({
             {renderItem(
               item,
               singleSlide
-                ? "w-full shrink-0 snap-start snap-always"
+                ? "w-full shrink-0 snap-start"
                 : "w-full shrink-0 snap-start @xl/carousel:w-[calc((100%-0.75rem)/2)] @5xl/carousel:w-[calc((100%-1.5rem)/3)]"
             )}
           </Fragment>

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { IconBrandWhatsapp, IconEye } from "@tabler/icons-react";
 
 import { ActivityList } from "@/components/dashboard/ActivityList";
@@ -11,6 +11,7 @@ import {
 import {
   DayTimeline,
   scheduleItemsToTimelineRows,
+  type DayTimelineRow,
 } from "@/components/dashboard/DayTimeline";
 import { GlassCard } from "@/components/dashboard/GlassCard";
 import {
@@ -96,6 +97,21 @@ function formatDayHeading(dateKey: string): string {
   });
 }
 
+/** Memoized so the heavy glass card isn't re-rendered while swiping. */
+const DaySlide = memo(function DaySlide({
+  rows,
+  className,
+}: {
+  rows: DayTimelineRow[];
+  className: string;
+}) {
+  return (
+    <GlassCard className={cn("flex flex-col p-4", className)}>
+      <DayTimeline rows={rows} />
+    </GlassCard>
+  );
+});
+
 /** Swipeable carousel with one slide per day that has bookings. */
 function ScheduleDaysSection({ days }: { days: ScheduleDay[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -124,9 +140,7 @@ function ScheduleDaysSection({ days }: { days: ScheduleDay[] }) {
           singleSlide
           onActiveChange={setActiveIndex}
           renderItem={(slide, className) => (
-            <GlassCard className={cn("flex flex-col p-4", className)}>
-              <DayTimeline rows={slide.rows} />
-            </GlassCard>
+            <DaySlide rows={slide.rows} className={className} />
           )}
         />
       )}
