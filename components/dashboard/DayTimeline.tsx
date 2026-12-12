@@ -1,5 +1,7 @@
+
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   IconCheck,
@@ -15,20 +17,17 @@ import { detailedPlaceName } from "@/utils/session";
 
 export type DayTimelineSession = {
   key: string;
+  date: string;
   startTime: string;
   endTime: string;
-  /** Client first name. */
+  startsAtMs: number;
+  endsAtMs: number;
   title: string;
-  /** "Nikah session". */
   sessionLabel: string | null;
-  /** Venue and area, "Ghazi House, Hulu Langat". */
   locationLabel: string | null;
-  /** When the client needs to be done (HH:mm). */
   readyBy?: string;
   href?: string;
-  /** The session happening right now. */
   active?: boolean;
-  /** The session has already finished. */
   completed?: boolean;
   navigate?: { lat: number; lng: number; disabled?: boolean };
 };
@@ -68,6 +67,39 @@ function formatSlotRange(startTime: string, endTime: string): string {
   return `${formatClockLabel(startTime)} – ${formatClockLabel(endTime)}`;
 }
 
+function getMalaysiaDateTime() {
+  const now = new Date();
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kuala_Lumpur",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${get("hour")}:${get("minute")}`,
+  };
+}
+
+function getTimeDrivenStatus(
+  startsAtMs: number,
+  endsAtMs: number,
+  now: number
+): "upcoming" | "in_progress" | "completed" {
+  if (now >= endsAtMs) return "completed";
+  if (now >= startsAtMs) return "in_progress";
+
+  return "upcoming";
+}
+
 export function sessionLabel(sessionName: string): string | null {
   const session = sessionName.trim();
 
@@ -83,14 +115,15 @@ export function scheduleItemsToTimelineRows(
     kind: "session",
     session: {
       key: `${item.bookingId}-${item.sessionIndex}`,
+      date: item.date,
       startTime: item.startTime,
       endTime: item.endTime,
+      startsAtMs: item.startsAtMs,
+      endsAtMs: item.endsAtMs,
       title: getFirstName(item.clientName),
       sessionLabel: sessionLabel(item.sessionName),
       locationLabel: detailedPlaceName(item.location),
       readyBy: item.readyBy,
-      active: item.scheduleStatus === "in_progress",
-      completed: item.scheduleStatus === "completed",
       href: `/dashboard/bookings/${encodeURIComponent(item.bookingId)}`,
       navigate: {
         lat: item.location?.lat ?? 0,
@@ -109,11 +142,23 @@ const ROW_GAP = "0.75rem";
 function SessionRow({
   session,
   isLast,
+  now,
 }: {
   session: DayTimelineSession;
   isLast: boolean;
+  now: number | null;
 }) {
-  const { active, completed } = session;
+  const status =
+    now === null
+      ? "upcoming"
+      : getTimeDrivenStatus(
+          session.startsAtMs,
+          session.endsAtMs,
+          now
+        );
+
+  const active = status === "in_progress";
+  const completed = status === "completed";
 
   return (
     <div
@@ -137,7 +182,7 @@ function SessionRow({
         </span>
       </div>
 
-      {/* Timeline: the line runs from this dot to the next one */}
+      {/* Timeline */}
       <div className="relative flex justify-center">
         {!isLast && (
           <span
@@ -158,7 +203,9 @@ function SessionRow({
             "relative z-10 mt-3 size-2.5 rounded-full",
             active
               ? "bg-primary ring-4 ring-primary/20"
-              : "bg-muted-foreground/40"
+              : completed
+                ? "bg-emerald-500"
+                : "bg-muted-foreground/40"
           )}
         />
       </div>
@@ -186,18 +233,20 @@ function SessionRow({
           />
         )}
 
-        {/* Who + what, with Navigate beside it */}
+        {/* Who + what */}
         <div className="relative flex items-start justify-between gap-2">
           <div className="pointer-events-none min-w-0">
             <div className="flex min-w-0 items-center gap-1.5">
               <p className="truncate text-sm font-semibold leading-snug">
                 {session.title}
               </p>
+
               {active && (
                 <span className="shrink-0 rounded-full bg-white/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide">
                   Now
                 </span>
               )}
+
               {completed && (
                 <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-px text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
                   <IconCheck className="size-3" aria-hidden />
@@ -205,6 +254,7 @@ function SessionRow({
                 </span>
               )}
             </div>
+
             {session.sessionLabel && (
               <p
                 className={cn(
@@ -265,6 +315,7 @@ function SessionRow({
               {formatSlotRange(session.startTime, session.endTime)}
             </span>
           </span>
+
           {session.readyBy && (
             <span className="inline-flex items-center gap-1">
               <IconHourglassHigh className="size-3" aria-hidden />
@@ -289,6 +340,25 @@ export function DayTimeline({
   rows: DayTimelineRow[];
   className?: string;
 }) {
+  const [current, setCurrent] = useState<{
+    date: string;
+    time: string;
+  } | null>(null);
+
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+
+    update();
+
+    const interval = setInterval(update, 30_000);
+
+    return () => clearInterval(interval);
+}, []);
+
+    
+
   if (rows.length === 0) return null;
 
   return (
@@ -298,6 +368,7 @@ export function DayTimeline({
           key={row.session.key}
           session={row.session}
           isLast={index === rows.length - 1}
+          now={now}
         />
       ))}
     </div>
