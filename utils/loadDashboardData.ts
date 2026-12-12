@@ -55,8 +55,7 @@ import {
   flattenScheduleItems,
   getFirstName,
   getRecentCompletedBookings,
-  getTodaysSchedule,
-  getUpcomingBookings,
+  getScheduleDays,
 } from "@/utils/dashboard";
 import type { DashboardData } from "@/utils/dashboardShell";
 import {
@@ -253,8 +252,7 @@ export async function loadDashboardData(
     home: {
       firstName: getFirstName(user.name),
       upcomingThisWeek: countUpcomingThisWeek(scheduleItems, now),
-      todaysSchedule: getTodaysSchedule(scheduleItems, now),
-      upcoming: getUpcomingBookings(scheduleItems, now, 3),
+      scheduleDays: getScheduleDays(scheduleItems, now),
       completed,
       activity: getRecentActivity(serializedBookings, 3),
     },

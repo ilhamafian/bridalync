@@ -16,9 +16,13 @@ import { useRouter } from "next/navigation";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-const PULL_THRESHOLD = 56;
-const MAX_PULL = 96;
+const PULL_THRESHOLD = 64;
+const MAX_PULL = 104;
 const RESISTANCE = 0.5;
+/** Finger travel (px) before a gesture is classified as vertical or horizontal. */
+const LOCK_DISTANCE = 12;
+/** A pull must be this much more vertical than horizontal. */
+const VERTICAL_RATIO = 2;
 
 type DashboardRefreshContextValue = {
   version: number;
@@ -109,6 +113,9 @@ function PullToRefresh({
   const [pull, setPull] = useState(0);
   const pullRef = useRef(0);
   const startYRef = useRef(0);
+  const startXRef = useRef(0);
+  /** Decided once per gesture; horizontal gestures belong to carousels. */
+  const axisRef = useRef<"none" | "vertical" | "horizontal">("none");
   const trackingRef = useRef(false);
   const pullingRef = useRef(false);
   const pointerIdRef = useRef<number | null>(null);
@@ -139,6 +146,7 @@ function PullToRefresh({
     const reset = () => {
       trackingRef.current = false;
       pullingRef.current = false;
+      axisRef.current = "none";
       pointerIdRef.current = null;
     };
 
@@ -147,10 +155,34 @@ function PullToRefresh({
       setPull(next);
     };
 
-    const onFingerMove = (currentY: number, prevent: () => void) => {
+    const onFingerMove = (
+      currentX: number,
+      currentY: number,
+      prevent: () => void
+    ) => {
       if (!trackingRef.current || refreshingRef.current) return;
+      if (axisRef.current === "horizontal") return;
 
-      const delta = currentY - startYRef.current;
+      const dx = currentX - startXRef.current;
+      const dy = currentY - startYRef.current;
+
+      if (axisRef.current === "none") {
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < LOCK_DISTANCE && absY < LOCK_DISTANCE) return;
+
+        // Only a clearly vertical, downward drag is a pull. Anything else
+        // (sideways swipes, upward scrolls) is left to the page / carousel.
+        if (dy > 0 && absY > absX * VERTICAL_RATIO) {
+          axisRef.current = "vertical";
+        } else {
+          axisRef.current = "horizontal";
+          return;
+        }
+      }
+
+      // The pull starts counting after the lock distance, so it doesn't jump.
+      const delta = dy - LOCK_DISTANCE;
 
       if (!pullingRef.current) {
         if (!atTop() || delta <= 0) return;
@@ -190,13 +222,15 @@ function PullToRefresh({
       }
       trackingRef.current = atTop();
       pullingRef.current = false;
+      axisRef.current = "none";
       startYRef.current = event.touches[0]?.clientY ?? 0;
+      startXRef.current = event.touches[0]?.clientX ?? 0;
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      const y = event.touches[0]?.clientY;
-      if (y == null) return;
-      onFingerMove(y, () => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      onFingerMove(touch.clientX, touch.clientY, () => {
         if (event.cancelable) event.preventDefault();
       });
     };
@@ -213,14 +247,16 @@ function PullToRefresh({
       }
       trackingRef.current = atTop();
       pullingRef.current = false;
+      axisRef.current = "none";
       startYRef.current = event.clientY;
+      startXRef.current = event.clientX;
       pointerIdRef.current = event.pointerId;
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       if (pointerIdRef.current !== event.pointerId) return;
-      onFingerMove(event.clientY, () => {
+      onFingerMove(event.clientX, event.clientY, () => {
         if (
           pullingRef.current &&
           !scrollEl.hasPointerCapture(event.pointerId)

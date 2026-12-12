@@ -29,14 +29,14 @@ import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import {
   getGreeting,
   type CompletedScheduleItem,
-  type ScheduleItem,
+  type ScheduleDay,
 } from "@/utils/dashboard";
 
 export type DashboardHomeProps = {
   firstName: string;
   upcomingThisWeek: number;
-  todaysSchedule: ScheduleItem[];
-  upcoming: ScheduleItem[];
+  /** Today and the next days that have bookings (max 4 days from today). */
+  scheduleDays: ScheduleDay[];
   completed: CompletedScheduleItem[];
   activity: ActivityItem[];
 };
@@ -85,11 +85,59 @@ export function EmptyCard({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** "Saturday, December 12" from a local `yyyy-MM-dd` key (timezone independent). */
+function formatDayHeading(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Swipeable carousel with one slide per day that has bookings. */
+function ScheduleDaysSection({ days }: { days: ScheduleDay[] }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const slides = useMemo(
+    () =>
+      days.map((day) => ({
+        dateKey: day.dateKey,
+        rows: scheduleItemsToTimelineRows(day.items),
+      })),
+    [days]
+  );
+  const active = slides[Math.min(activeIndex, slides.length - 1)];
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="text-sm font-medium">
+        {active ? formatDayHeading(active.dateKey) : "Upcoming bookings"}
+      </h3>
+      {slides.length === 0 ? (
+        <EmptyCard>No bookings in the next 4 days.</EmptyCard>
+      ) : (
+        <CardCarousel
+          items={slides}
+          getKey={(slide) => slide.dateKey}
+          seeMoreHref="/dashboard/bookings?filter=active&sort=upcoming"
+          singleSlide
+          onActiveChange={setActiveIndex}
+          renderItem={(slide, className) => (
+            <GlassCard className={cn("flex flex-col p-4", className)}>
+              <DayTimeline rows={slide.rows} />
+            </GlassCard>
+          )}
+        />
+      )}
+    </section>
+  );
+}
+
 export function DashboardHome({
   firstName,
   upcomingThisWeek,
-  todaysSchedule,
-  upcoming,
+  scheduleDays,
   completed,
   activity,
   previewUrl,
@@ -113,17 +161,6 @@ export function DashboardHome({
   onBookingsDeclined?: (ids: string[]) => void;
 }) {
   const greeting = useLocalGreeting();
-  // Today's timeline keeps finished sessions, but once all of them are done
-  // Home goes back to the next upcoming bookings.
-  const showToday = todaysSchedule.some(
-    (item) => item.scheduleStatus !== "completed"
-  );
-  const bookings = showToday ? todaysSchedule : upcoming;
-  const todayRows = useMemo(
-    () => scheduleItemsToTimelineRows(todaysSchedule),
-    [todaysSchedule]
-  );
-
   return (
     <div className="flex flex-col gap-4 px-4 md:gap-6 md:px-8">
       <section className="flex flex-col gap-3">
@@ -197,33 +234,7 @@ export function DashboardHome({
             </section>
           ) : null}
 
-          <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-medium">
-              {showToday ? "Today's bookings" : "Upcoming bookings"}
-            </h3>
-            {bookings.length === 0 ? (
-              <EmptyCard>No upcoming bookings.</EmptyCard>
-            ) : showToday ? (
-              <div className="flex flex-col gap-3">
-                <GlassCard className="flex flex-col gap-3 p-4">
-                  <DayTimeline rows={todayRows} />
-                </GlassCard>
-                <Link
-                  href="/dashboard/bookings?filter=active&sort=upcoming"
-                  scroll={false}
-                  className="self-end text-sm font-medium text-primary hover:underline"
-                >
-                  See more
-                </Link>
-              </div>
-            ) : (
-              <BookingCarousel
-                items={bookings}
-                showDate
-                seeMoreHref="/dashboard/bookings?filter=active&sort=upcoming"
-              />
-            )}
-          </section>
+          <ScheduleDaysSection days={scheduleDays} />
 
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-medium">Completed bookings</h3>

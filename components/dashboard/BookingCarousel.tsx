@@ -13,12 +13,18 @@ export function CardCarousel<T>({
   getKey,
   renderItem,
   seeMoreHref,
+  singleSlide = false,
+  onActiveChange,
 }: {
   items: T[];
   getKey: (item: T) => string;
   /** Rendered as a slide; must accept the slide sizing `className`. */
   renderItem: (item: T, className: string) => React.ReactNode;
   seeMoreHref: string;
+  /** One slide per view at every width (no 2- or 3-up on wide screens). */
+  singleSlide?: boolean;
+  /** Called with the index of the slide in view as the user swipes. */
+  onActiveChange?: (index: number) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -35,13 +41,38 @@ export function CardCarousel<T>({
     return () => observer.disconnect();
   }, [items.length]);
 
+  // Single-slide carousels (days) size to the slide in view instead of the
+  // tallest slide, so a short day doesn't leave empty space under it.
+  const [trackHeight, setTrackHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!singleSlide) return;
+    const track = trackRef.current;
+    const slide = track?.children[activeIndex] as HTMLElement | undefined;
+    if (!track || !slide) return;
+
+    const style = getComputedStyle(track);
+    const padding =
+      parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const update = () => setTrackHeight(slide.offsetHeight + padding);
+    update();
+
+    const observer = new ResizeObserver(update);
+    observer.observe(slide);
+    return () => observer.disconnect();
+  }, [singleSlide, activeIndex, items.length]);
+
   function handleScroll() {
     const track = trackRef.current;
     const [first, second] = Array.from(track?.children ?? []) as HTMLElement[];
     if (!track || !first || !second) return;
     const step = second.offsetLeft - first.offsetLeft;
-    const index = Math.round(track.scrollLeft / step);
-    setActiveIndex(Math.min(Math.max(index, 0), items.length - 1));
+    const index = Math.min(
+      Math.max(Math.round(track.scrollLeft / step), 0),
+      items.length - 1
+    );
+    setActiveIndex(index);
+    onActiveChange?.(index);
   }
 
   function scrollToIndex(index: number) {
@@ -54,13 +85,24 @@ export function CardCarousel<T>({
       <div
         ref={trackRef}
         onScroll={handleScroll}
-        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 no-scrollbar py-1 md:-mx-1 md:scroll-px-1 md:px-1"
+        className={cn(
+          "-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 no-scrollbar py-1 md:-mx-1 md:scroll-px-1 md:px-1",
+          singleSlide &&
+            "items-start overflow-y-hidden transition-[height] duration-200 ease-out"
+        )}
+        style={
+          singleSlide && trackHeight !== null
+            ? { height: trackHeight }
+            : undefined
+        }
       >
         {items.map((item) => (
           <Fragment key={getKey(item)}>
             {renderItem(
               item,
-              "w-full shrink-0 snap-start @xl/carousel:w-[calc((100%-0.75rem)/2)] @5xl/carousel:w-[calc((100%-1.5rem)/3)]"
+              singleSlide
+                ? "w-full shrink-0 snap-start snap-always"
+                : "w-full shrink-0 snap-start @xl/carousel:w-[calc((100%-0.75rem)/2)] @5xl/carousel:w-[calc((100%-1.5rem)/3)]"
             )}
           </Fragment>
         ))}

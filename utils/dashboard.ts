@@ -246,9 +246,45 @@ export function flattenScheduleItems(
   return items.sort((a, b) => a.startsAtMs - b.startsAtMs);
 }
 
-/** Every session today, including the ones that already finished. */
-export function getTodaysSchedule(items: ScheduleItem[], now = new Date()) {
-  return items.filter((item) => isSameLocalDay(new Date(item.date), now));
+export type ScheduleDay = {
+  /** Local calendar day, `yyyy-MM-dd`. */
+  dateKey: string;
+  items: ScheduleItem[];
+};
+
+/** Home shows today and the three days after it. */
+export const SCHEDULE_DAYS_AHEAD = 4;
+
+/**
+ * Sessions grouped by day for today and the next days (`SCHEDULE_DAYS_AHEAD`
+ * in total). Days without sessions are left out. Today keeps its finished
+ * sessions so the whole day stays visible.
+ */
+export function getScheduleDays(
+  items: ScheduleItem[],
+  now = new Date(),
+  days = SCHEDULE_DAYS_AHEAD
+): ScheduleDay[] {
+  const result: ScheduleDay[] = [];
+
+  for (let offset = 0; offset < days; offset += 1) {
+    const day = startOfDay(now);
+    day.setDate(day.getDate() + offset);
+
+    const dayItems = items.filter((item) =>
+      isSameLocalDay(new Date(item.date), day)
+    );
+    if (dayItems.length === 0) continue;
+
+    const dateKey = [
+      day.getFullYear(),
+      String(day.getMonth() + 1).padStart(2, "0"),
+      String(day.getDate()).padStart(2, "0"),
+    ].join("-");
+    result.push({ dateKey, items: dayItems });
+  }
+
+  return result;
 }
 
 export function getNextUpcomingBooking(
@@ -270,20 +306,6 @@ export function getNextUpcomingBooking(
     ) ??
     null
   );
-}
-
-export function getUpcomingBookings(
-  items: ScheduleItem[],
-  now = new Date(),
-  limit = 3
-) {
-  const endToday = endOfDay(now).getTime();
-  return items
-    .filter(
-      (item) =>
-        item.startsAtMs > endToday && item.scheduleStatus !== "completed"
-    )
-    .slice(0, limit);
 }
 
 /** Most recently finished bookings, one entry per booking (latest session). */
