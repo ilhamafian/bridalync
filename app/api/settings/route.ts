@@ -18,6 +18,7 @@ import {
   getCurrentBookingYear,
   getTodayBookingDateKey,
 } from "@/utils/booking/bookingWindow";
+import { DEFAULT_SESSION_DURATION_HOURS } from "@/utils/booking/readyBy";
 
 function serializeSetting(setting: WithId<Setting>) {
   return {
@@ -28,6 +29,8 @@ function serializeSetting(setting: WithId<Setting>) {
     payment: setting.payment,
     invoice: setting.invoice,
     time_slots: setting.time_slots,
+    session_duration_hours:
+      setting.session_duration_hours ?? DEFAULT_SESSION_DURATION_HOURS,
     morning_call: setting.morning_call ?? null,
     messages: setting.messages ?? {},
     show_add_on_prices: setting.show_add_on_prices ?? true,
@@ -85,6 +88,10 @@ function mergeSettingsUpdate(
 
   if (patch.time_slots !== undefined) {
     update.time_slots = patch.time_slots;
+  }
+
+  if (patch.session_duration_hours !== undefined) {
+    update.session_duration_hours = patch.session_duration_hours;
   }
 
   if (patch.morning_call !== undefined) {

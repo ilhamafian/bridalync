@@ -85,6 +85,15 @@ import {
   REVIEW_REQUEST_TEMPLATE_MAX_LENGTH,
 } from "@/utils/booking/messages";
 import { DEFAULT_MORNING_CALL_BEFORE } from "@/utils/booking/morningCall";
+import {
+  findTouchingSlots,
+  getReadyByOptions,
+  getSessionDurationHours,
+  isValidSessionDurationHours,
+  MAX_SESSION_DURATION_HOURS,
+  MIN_SESSION_DURATION_HOURS,
+  touchingSlotsMessage,
+} from "@/utils/booking/readyBy";
 import type { SettingsCategory } from "@/utils/dashboardShell";
 
 export type SettingsItem = {
@@ -120,6 +129,7 @@ export type SettingsItem = {
     terms_and_conditions: string;
   };
   time_slots: TimeSlot[];
+  session_duration_hours?: number;
   morning_call?: MorningCallSetting | null;
   messages: { review_request?: string; payment_link?: string };
   client_info: ClientInfoSetting;
@@ -368,6 +378,17 @@ export function SettingsManager({
   const [timeSlotsVersion, setTimeSlotsVersion] = useState(0);
   const addedSlotCount = useRef(0);
   const timeSlotsRef = useRef(timeSlots);
+  const [sessionDuration, setSessionDuration] = useState(
+    String(getSessionDurationHours(initialSettings))
+  );
+  const sessionDurationExample = (() => {
+    const hours = Number(sessionDuration.replace(",", "."));
+    const slot = timeSlots[0];
+    if (!slot || !isValidSessionDurationHours(hours)) return null;
+    const options = getReadyByOptions(slot, hours);
+    if (options.length === 0) return null;
+    return `Example: ${slot.startTime} - ${slot.endTime} offers ${options.join(", ")}.`;
+  })();
   const [morningCallEnabled, setMorningCallEnabled] = useState(
     initialSettings.morning_call?.enabled ?? false
   );
@@ -491,6 +512,7 @@ export function SettingsManager({
     );
     commitTimeSlots(nextSlots);
     setTimeSlotsVersion((version) => version + 1);
+    setSessionDuration(String(getSessionDurationHours(next)));
     setMorningCallEnabled(next.morning_call?.enabled ?? false);
     commitMorningCallBefore(
       next.morning_call?.before ?? DEFAULT_MORNING_CALL_BEFORE
@@ -792,6 +814,25 @@ export function SettingsManager({
         return;
       }
     }
+    const touching = findTouchingSlots(slots);
+    if (touching) {
+      setSectionError((current) => ({
+        ...current,
+        time_slots: touchingSlotsMessage(touching),
+      }));
+      return;
+    }
+    const durationHours = Number(sessionDuration.replace(",", "."));
+    if (
+      sessionDuration.trim() === "" ||
+      !isValidSessionDurationHours(durationHours)
+    ) {
+      setSectionError((current) => ({
+        ...current,
+        time_slots: `Session duration must be whole or half hours, like 1 or 1.5, between ${MIN_SESSION_DURATION_HOURS} and ${MAX_SESSION_DURATION_HOURS} hours.`,
+      }));
+      return;
+    }
     const price = morningCallPrice.trim() === "" ? 0 : Number(morningCallPrice);
     if (morningCallEnabled) {
       if (!morningCallBeforeValue) {
@@ -814,6 +855,7 @@ export function SettingsManager({
         startTime,
         endTime,
       })),
+      session_duration_hours: durationHours,
       morning_call: {
         enabled: morningCallEnabled,
         before: morningCallBeforeValue || DEFAULT_MORNING_CALL_BEFORE,
@@ -1453,6 +1495,30 @@ export function SettingsManager({
               <RowText title="Add slot" />
             </button>
           </SettingsList>
+          <p className="text-xs text-muted-foreground">
+            A slot can&apos;t start when another slot ends. If one slot ends at
+            08:00, the next one must start after that.
+          </p>
+          <SettingsCard>
+            <Field label="Session duration (hours)">
+              <Input
+                className={inputClassName}
+                type="number"
+                inputMode="decimal"
+                min={MIN_SESSION_DURATION_HOURS}
+                max={MAX_SESSION_DURATION_HOURS}
+                step="0.5"
+                value={sessionDuration}
+                onChange={(event) => setSessionDuration(event.target.value)}
+                placeholder="2"
+              />
+            </Field>
+            <p className="text-xs text-muted-foreground">
+              How long a session usually takes: whole or half hours, like 1 or
+              1.5. Clients pick a ready by time from the slot start plus this
+              duration to the slot end.
+            </p>
+          </SettingsCard>
         </SettingsSection>
 
         <SettingsSection title="Morning call">

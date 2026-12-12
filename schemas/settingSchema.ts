@@ -2,6 +2,12 @@ import { z } from "zod";
 
 import { addressSchema } from "@/schemas/addressSchema";
 import { clientInfoSettingSchema } from "@/schemas/clientInfoSchema";
+import {
+  findTouchingSlots,
+  MAX_SESSION_DURATION_HOURS,
+  MIN_SESSION_DURATION_HOURS,
+  touchingSlotsMessage,
+} from "@/utils/booking/readyBy";
 
 const hhmm = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -215,6 +221,28 @@ export const timeSlotSettingSchema = z
   .array(timeSlotSchema)
   .default(() => MUA_TIME_SLOTS.map((slot) => ({ ...slot })));
 
+/** Hours a session usually takes, whole or half hours. Missing = 2. */
+export const sessionDurationHoursSchema = z
+  .number()
+  .min(MIN_SESSION_DURATION_HOURS)
+  .max(MAX_SESSION_DURATION_HOURS)
+  .refine((value) => Number.isInteger(value * 2), {
+    message: "Use whole or half hours, like 1 or 1.5",
+  });
+
+/** Saved slots: a slot may not start exactly when another ends. */
+export const timeSlotUpdateSchema = z.array(timeSlotSchema).superRefine(
+  (slots, ctx) => {
+    const touching = findTouchingSlots(slots);
+    if (touching) {
+      ctx.addIssue({
+        code: "custom",
+        message: touchingSlotsMessage(touching),
+      });
+    }
+  }
+);
+
 export type TimeSlot = z.infer<typeof timeSlotSchema>;
 export type TimeSlotSetting = z.infer<typeof timeSlotSettingSchema>;
 
@@ -255,6 +283,8 @@ export const settingSchema = z.object({
   payment: paymentSettingSchema.default(() => paymentSettingSchema.parse({})),
   invoice: invoiceSettingSchema.default(() => invoiceSettingSchema.parse({})),
   time_slots: timeSlotSettingSchema,
+  /** Hours a session usually takes; sets the client's "ready by" options. Missing = 2. */
+  session_duration_hours: sessionDurationHoursSchema.optional(),
   /** Missing = off. */
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.optional(),
@@ -291,7 +321,8 @@ export const settingUpdateSchema = z.object({
     .optional(),
   payment: paymentSettingSchema.partial().optional(),
   invoice: invoiceSettingSchema.partial().optional(),
-  time_slots: z.array(timeSlotSchema).optional(),
+  time_slots: timeSlotUpdateSchema.optional(),
+  session_duration_hours: sessionDurationHoursSchema.optional(),
   morning_call: morningCallSettingSchema.optional(),
   messages: messageSettingSchema.partial().optional(),
   show_add_on_prices: z.boolean().optional(),

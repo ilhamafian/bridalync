@@ -24,6 +24,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -59,6 +66,11 @@ import {
   type PublicBookedSlot,
 } from "@/utils/booking/availability";
 import { formatRm } from "@/utils/booking/pricing";
+import {
+  getReadyByOptions,
+  getSessionDurationHours,
+  isReadyByAllowed,
+} from "@/utils/booking/readyBy";
 
 type PartyDraft = {
   name: string;
@@ -79,6 +91,7 @@ type SessionDraft = {
 type ClientContext = {
   settings?: {
     time_slots?: TimeSlot[];
+    session_duration_hours?: number;
     booking_until?: string;
     max_booking_year?: number;
     client_info?: ClientInfoSetting;
@@ -94,6 +107,16 @@ type PricePreview = {
   dueRm: number;
   retainedRm: number;
 };
+
+/** Offered ready-by times, plus the booking's saved one so it still shows. */
+function readyByChoices(
+  slot: TimeSlot | null,
+  current: string,
+  durationHours: number
+): string[] {
+  const options = getReadyByOptions(slot, durationHours);
+  return current && !options.includes(current) ? [current, ...options] : options;
+}
 
 const timeInputClassName = cn(
   "h-10 w-full rounded-md border border-input bg-input/20 px-3 text-xs/relaxed text-foreground",
@@ -207,6 +230,7 @@ export function ClientBookingManage({
 
   const clientInfo = context?.settings?.client_info;
   const listedSlots = context?.settings?.time_slots ?? [];
+  const sessionDurationHours = getSessionDurationHours(context?.settings);
   const blockedKeys = useMemo(
     () => buildBlockedDateSet(context?.blocked_dates ?? []),
     [context?.blocked_dates]
@@ -269,7 +293,17 @@ export function ClientBookingManage({
     setPreview(null);
     setDrafts((current) =>
       current.map((session, sessionIndex) =>
-        sessionIndex === index ? { ...session, slot } : session
+        sessionIndex === index
+          ? {
+              ...session,
+              slot,
+              readyBy:
+                customEvent ||
+                isReadyByAllowed(slot, session.readyBy, sessionDurationHours)
+                  ? session.readyBy
+                  : "",
+            }
+          : session
       )
     );
   }
@@ -704,12 +738,39 @@ export function ClientBookingManage({
                   )}
                   <label className="flex flex-col gap-1.5">
                     <span className="text-sm font-medium">{t.readyByLabel}</span>
-                    <input
-                      type="time"
-                      value={session.readyBy}
-                      onChange={(event) => setReadyBy(index, event.target.value)}
-                      className={timeInputClassName}
-                    />
+                    {customEvent ? (
+                      <input
+                        type="time"
+                        value={session.readyBy}
+                        onChange={(event) => setReadyBy(index, event.target.value)}
+                        className={timeInputClassName}
+                      />
+                    ) : (
+                      <Select
+                        value={session.readyBy}
+                        disabled={!session.slot}
+                        onValueChange={(value) => setReadyBy(index, value)}
+                      >
+                        <SelectTrigger className="w-full bg-white/50 text-sm data-[size=default]:h-10 dark:bg-white/10">
+                          <SelectValue placeholder={t.readyByPlaceholder} />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72 rounded-xl bg-white/90 backdrop-blur-md dark:bg-zinc-900/90">
+                          {readyByChoices(
+                            session.slot,
+                            session.readyBy,
+                            sessionDurationHours
+                          ).map((time) => (
+                            <SelectItem
+                              key={time}
+                              value={time}
+                              className="min-h-9 text-sm focus:bg-rose-800/10 focus:text-rose-900 dark:focus:bg-white/10 dark:focus:text-rose-400"
+                            >
+                              {time}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </label>
                 </div>
               );

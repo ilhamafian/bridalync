@@ -58,11 +58,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Calendar } from "@/components/ui/calendar";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   WizardChoice,
   WizardGlass,
   wizardCardClassName,
 } from "@/components/booking/wizardGlass";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
@@ -79,6 +85,10 @@ import {
   getMorningCallCharge,
   showsMorningCallPrice,
 } from "@/utils/booking/morningCall";
+import {
+  getReadyByOptions,
+  getSessionDurationHours,
+} from "@/utils/booking/readyBy";
 import { showsTravelFee } from "@/utils/booking/travelFee";
 import { getDistanceRates } from "@/utils/booking/travel";
 import {
@@ -787,6 +797,10 @@ export default function ClientPage() {
   const [readyBy, setReadyBy] = useState("");
   const [pickedSlot, setPickedSlot] = useState<TimeSlot | null>(null);
   const selectedTimeSlot = pickedSlot;
+  const readyByOptions = useMemo(
+    () => getReadyByOptions(pickedSlot, getSessionDurationHours(settings)),
+    [pickedSlot, settings]
+  );
   const [contact, setContact] = useState<Client>(EMPTY_CONTACT);
   const [pax, setPax] = useState(1);
   const [party, setParty] = useState<
@@ -2805,13 +2819,25 @@ export default function ClientPage() {
                             <Label htmlFor="ready-by" className="text-sm font-medium">
                               {t.readyByLabel}
                             </Label>
-                            <Input
-                              id="ready-by"
-                              type="time"
-                              value={readyBy}
-                              onChange={(event) => setReadyBy(event.target.value)}
-                              className="bg-white/50 dark:bg-white/10"
-                            />
+                            <Select value={readyBy} onValueChange={setReadyBy}>
+                              <SelectTrigger
+                                id="ready-by"
+                                className="w-full bg-white/50 text-sm data-[size=default]:h-9 dark:bg-white/10"
+                              >
+                                <SelectValue placeholder={t.readyByPlaceholder} />
+                              </SelectTrigger>
+                              <SelectContent className="max-h-72 rounded-xl bg-white/90 backdrop-blur-md dark:bg-zinc-900/90">
+                                {readyByOptions.map((time) => (
+                                  <SelectItem
+                                    key={time}
+                                    value={time}
+                                    className="min-h-9 text-sm focus:bg-rose-800/10 focus:text-rose-900 dark:focus:bg-white/10 dark:focus:text-rose-400"
+                                  >
+                                    {time}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                             <p className="text-xs text-muted-foreground">
                               {t.readyByHelper}
                             </p>
@@ -2822,8 +2848,21 @@ export default function ClientPage() {
                         ) : null}
                       </CardFooter>
                     ) : null}
-                    {selectedTimeSlot ? (
-                      <CardFooter className="w-full flex-col items-stretch gap-3 border-t border-white/40 bg-transparent dark:border-white/15">
+                  </WizardGlass>
+                ) : (
+                  <div className="w-full space-y-2">
+                    <BookingSessionList
+                      sessions={sessions}
+                      onRemove={handleRemoveSession}
+                      showLocation
+                      frosted
+                    />
+                  </div>
+                )}
+
+                {nextSessionToSchedule && selectedTimeSlot ? (
+                  <WizardGlass className={cn(wizardCardClassName, "gap-0")}>
+                    <CardContent className="flex flex-col gap-3">
                         <div className="flex flex-col gap-1.5">
                           <Label className="text-sm font-medium">
                             {t.bookingLocation}
@@ -2877,19 +2916,9 @@ export default function ClientPage() {
                             {regionMessage.text}
                           </p>
                         ) : null}
-                      </CardFooter>
-                    ) : null}
+                    </CardContent>
                   </WizardGlass>
-                ) : (
-                  <div className="w-full space-y-2">
-                    <BookingSessionList
-                      sessions={sessions}
-                      onRemove={handleRemoveSession}
-                      showLocation
-                      frosted
-                    />
-                  </div>
-                )}
+                ) : null}
 
                 <div className="flex w-full justify-end gap-2">
                   {nextSessionToSchedule ? (

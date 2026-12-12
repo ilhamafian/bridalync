@@ -42,6 +42,7 @@ import {
 import { getEffectiveBookingUntil } from "@/utils/booking/bookingWindow";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import { toHotDateItem } from "@/utils/booking/hotDates";
+import { getSessionDurationHours } from "@/utils/booking/readyBy";
 import { serializeBooking } from "@/utils/booking/serializeBooking";
 import {
   loadStyleCatalog,
@@ -353,6 +354,7 @@ export async function loadDashboardData(
           terms_and_conditions: invoice.terms_and_conditions,
         },
         time_slots: timeSlots,
+        session_duration_hours: getSessionDurationHours(settings),
         morning_call: settings.morning_call ?? null,
         messages: {
           review_request: settings.messages?.review_request ?? "",
