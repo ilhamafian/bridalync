@@ -1,5 +1,6 @@
 import type { Address } from "@/schemas/addressSchema";
 import type { Booking } from "@/schemas/bookingSchema";
+import { toDateKey } from "@/utils/booking/availability";
 import type { SerializedBooking } from "@/utils/booking/serializeBooking";
 import { isNavigableLocation } from "@/utils/maps";
 
@@ -78,12 +79,14 @@ function parseHhMm(value: string) {
   return { hours, minutes };
 }
 
+/**
+ * Session date + slot time as an instant, read in Malaysia time (the slots
+ * are Malaysia wall-clock times) so it doesn't depend on the server's timezone.
+ */
 function combineDateAndTime(dateValue: string | Date, time: string) {
-  const base =
-    dateValue instanceof Date ? new Date(dateValue) : new Date(dateValue);
   const { hours, minutes } = parseHhMm(time);
-  base.setHours(hours, minutes, 0, 0);
-  return base;
+  const hhmm = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  return new Date(`${toDateKey(dateValue)}T${hhmm}:00+08:00`);
 }
 
 export function getGreeting(now = new Date()) {
@@ -241,14 +244,6 @@ export type ScheduleDay = {
 /** Home shows this many days that have bookings. */
 export const SCHEDULE_DAYS_AHEAD = 4;
 
-function toDateKey(date: Date) {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
 /**
  * Sessions grouped by day for the next `SCHEDULE_DAYS_AHEAD` days that have
  * any, starting today however far apart they are. Empty days are skipped.
@@ -264,7 +259,7 @@ export function getScheduleDays(
 
   // `items` is sorted by start time, so days and sessions come out in order.
   for (const item of items) {
-    const key = toDateKey(new Date(item.date));
+    const key = toDateKey(item.date);
     if (key < todayKey) continue;
 
     const dayItems = byDay.get(key);
