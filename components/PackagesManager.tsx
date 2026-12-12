@@ -17,6 +17,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 
+import { AddOnEventsField } from "@/components/catalog/AddOnEventsField";
 import { EventEditorPage } from "@/components/catalog/EventEditorPage";
 import { EventTemplatesSheet } from "@/components/catalog/EventTemplatesSheet";
 import { ProcessingFeeHint } from "@/components/catalog/ProcessingFeeHint";
@@ -59,6 +60,10 @@ import type {
 import { USER_ROLE_LABELS, type UserRole } from "@/schemas/roleSchema";
 import type { RegionId, RegionPrices } from "@/schemas/settingSchema";
 import type { StyleImageItem } from "@/schemas/styleImageSchema";
+import {
+  describeAddOnEvents,
+  isAddOnForAllEvents,
+} from "@/utils/booking/addOnEvents";
 import { getEventDayMode, getEventSessions } from "@/utils/booking/events";
 import { formatDeposit, formatRm } from "@/utils/booking/pricing";
 import { getRegionPriceRange, omitRegions } from "@/utils/booking/regions";
@@ -139,6 +144,8 @@ export type AddOnItem = {
   description?: string;
   price: number;
   order: number;
+  /** Events it's offered for. Missing = every event. */
+  package_ids?: string[];
 };
 
 type Tab = "packages" | "styles" | "looks" | "addons";
@@ -162,6 +169,8 @@ type AddOnFormState = {
   name: string;
   description: string;
   price: string;
+  /** Events it's offered for. Empty = all events. */
+  packageIds: string[];
 };
 
 function getDeleteLabel(type: DeleteTarget["type"], styleTerms: StyleTerms) {
@@ -376,6 +385,7 @@ export function PackagesManager({
     name: "",
     description: "",
     price: "",
+    packageIds: [],
   });
   const [showAddOnPrices, setShowAddOnPrices] = useState(initialShowAddOnPrices);
   const [savingShowAddOnPrices, setSavingShowAddOnPrices] = useState(false);
@@ -428,6 +438,7 @@ export function PackagesManager({
       ),
       description: addOn.description ?? "",
       price: addOn.price.toString(),
+      packageIds: addOn.package_ids ?? [],
     });
     setError(null);
     setSheetOpen(true);
@@ -455,6 +466,7 @@ export function PackagesManager({
       name: addOn?.name ?? "",
       description: addOn?.description ?? "",
       price: addOn ? addOn.price.toString() : "",
+      packageIds: addOn?.package_ids ?? [],
     });
     setError(null);
     setSheetOpen(true);
@@ -666,6 +678,7 @@ export function PackagesManager({
       name: addOnForm.name.trim(),
       description: addOnForm.description.trim(),
       price,
+      package_ids: addOnForm.packageIds,
       order: editingAddOnId
         ? addOns.find((addOn) => addOn._id === editingAddOnId)?.order ?? addOns.length
         : addOns.length,
@@ -1121,7 +1134,11 @@ export function PackagesManager({
                 <CatalogItemCard
                   icon={IconGift}
                   title={addOn.name}
-                  description={`+${formatRm(addOn.price)}`}
+                  description={`+${formatRm(addOn.price)}${
+                    isAddOnForAllEvents(addOn)
+                      ? ""
+                      : ` · ${describeAddOnEvents(addOn, packages)}`
+                  }`}
                   footer={addOn.description}
                   onEdit={() => openAddOnSheet(addOn)}
                   onDuplicate={() => duplicateAddOn(addOn)}
@@ -1189,6 +1206,15 @@ export function PackagesManager({
                 placeholder="30"
               />
               <ProcessingFeeHint amountRm={addOnForm.price} includeFixed={false} />
+            </Field>
+            <Field label="Available for">
+              <AddOnEventsField
+                events={packages}
+                value={addOnForm.packageIds}
+                onChange={(packageIds) =>
+                  setAddOnForm((current) => ({ ...current, packageIds }))
+                }
+              />
             </Field>
           </div>
 

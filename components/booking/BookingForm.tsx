@@ -100,6 +100,7 @@ import {
   parseOutsidePaymentDate,
   type ImportedPaymentForm,
 } from "@/utils/booking/importedPayment";
+import { isAddOnAvailableForEvent } from "@/utils/booking/addOnEvents";
 import { getMorningCallCharge } from "@/utils/booking/morningCall";
 import {
   getStyleExtraRm,
@@ -157,6 +158,8 @@ export type AddOnCatalogItem = {
   _id: string;
   name: string;
   price: number;
+  /** Events it's offered for. Missing = every event. */
+  package_ids?: string[];
 };
 
 export type BookingFormTravel =
@@ -607,6 +610,13 @@ export function BookingForm({
       ? packages.find((pkg) => pkg._id === form.packageIds[0]) ?? null
       : null;
   const dayMode = selectedEvent?.dayMode ?? null;
+  // Add-ons limited to other events are hidden, unless the booking already has them.
+  const addOnEventId = isOthers ? null : (form.packageIds[0] ?? null);
+  const visibleAddOns = addOns.filter(
+    (addOn) =>
+      isAddOnAvailableForEvent(addOn, addOnEventId) ||
+      form.addOnIds.includes(addOn._id)
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -1097,7 +1107,20 @@ export function BookingForm({
       ) {
         return current;
       }
-      return { ...current, packageIds: [], sessions: [] };
+      return {
+        ...current,
+        packageIds: [],
+        sessions: [],
+        addOnIds: keepAvailableAddOns(current.addOnIds, null),
+      };
+    });
+  }
+
+  /** Drops selected add-ons that aren't offered for the event (null = no catalog event). */
+  function keepAvailableAddOns(ids: string[], eventId: string | null) {
+    return ids.filter((id) => {
+      const addOn = addOns.find((item) => item._id === id);
+      return addOn ? isAddOnAvailableForEvent(addOn, eventId) : false;
     });
   }
 
@@ -1115,6 +1138,7 @@ export function BookingForm({
         ...current,
         isOthers: false,
         packageIds: [packageId],
+        addOnIds: keepAvailableAddOns(current.addOnIds, packageId),
         sessions:
           event.dayMode === "same_day"
             ? sessions.map((session) => ({ ...session, date: sharedDate }))
@@ -1143,6 +1167,7 @@ export function BookingForm({
         ...current,
         isOthers: true,
         packageIds: [],
+        addOnIds: keepAvailableAddOns(current.addOnIds, null),
         sessions: [session],
       };
     });
@@ -1880,7 +1905,7 @@ export function BookingForm({
             <div className="flex flex-col gap-2">
               <Label>Add-ons</Label>
               <ul className="flex flex-col gap-2">
-                {addOns.map((addOn) => {
+                {visibleAddOns.map((addOn) => {
                   const checked = form.addOnIds.includes(addOn._id);
                   return (
                     <li

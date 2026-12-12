@@ -62,7 +62,7 @@ export const SETTINGS_CATEGORY_META: Record<
     icon: IconSparkles,
   },
   "time-slots": {
-    label: "Time slots",
+    label: "Time slots & morning call",
     description: "The times clients can book, and the morning call charge.",
     icon: IconClock,
   },

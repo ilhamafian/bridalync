@@ -1,4 +1,5 @@
 import { AddOnModel } from "@/models/AddOn";
+import { isAddOnAvailableForEvent } from "@/utils/booking/addOnEvents";
 import { hotDateModel } from "@/models/HotDate";
 import { PackageModel } from "@/models/Package";
 import { SettingModel } from "@/models/Setting";
@@ -293,7 +294,9 @@ function mapSessionsForStorage(
 /** Prices add-ons from the catalog; client-sent names and prices are ignored. */
 async function resolveSelectedAddOns(
   freelancerUserId: string,
-  addOns: CreateBookingRequest["addOns"]
+  addOns: CreateBookingRequest["addOns"],
+  /** Set to reject add-ons limited to other events. `null` = no catalog event (Others). */
+  availability?: { eventId: string | null }
 ) {
   const ids = [...new Set(addOns.map((addOn) => addOn.id))];
   if (ids.length === 0) return [];
@@ -303,6 +306,9 @@ async function resolveSelectedAddOns(
   return docs.map((doc) => {
     if (!doc || doc.user_id !== freelancerUserId) {
       throw new Error("Add-on not found");
+    }
+    if (availability && !isAddOnAvailableForEvent(doc, availability.eventId)) {
+      throw new Error(`${doc.name} isn't available for this event.`);
     }
     return { name: doc.name, price: doc.price };
   });
@@ -322,6 +328,8 @@ export async function resolveBookingQuotation(
     platformFee?: boolean;
     /** Reject venues in states the stylist doesn't serve (client bookings only). */
     enforceServiceArea?: boolean;
+    /** Reject add-ons limited to other events (new bookings; edits keep what was already added). */
+    enforceAddOnEvents?: boolean;
     /** Charging by event: every session needs a style/look (client bookings when one is offered). */
     requireSessionStyle?: boolean;
     /** One-off event that isn't in the catalog. Skips the package lookup and uses this price. */
@@ -357,7 +365,13 @@ export async function resolveBookingQuotation(
       ? Promise.resolve([])
       : Promise.all(input.packageIds.map((id) => packageModel.findById(id))),
     settingsModel.findSettingsByUserId(freelancerUserId),
-    resolveSelectedAddOns(freelancerUserId, input.addOns),
+    resolveSelectedAddOns(
+      freelancerUserId,
+      input.addOns,
+      options?.enforceAddOnEvents
+        ? { eventId: customEvent ? null : (input.packageIds[0] ?? null) }
+        : undefined
+    ),
   ]);
   const selectedAddOns = [
     ...catalogAddOns,

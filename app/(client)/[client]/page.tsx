@@ -104,6 +104,7 @@ import {
   toDateKey,
   type PublicBookedSlot,
 } from "@/utils/booking/availability";
+import { isAddOnAvailableForEvent } from "@/utils/booking/addOnEvents";
 import {
   getEventDayMode,
   getEventSessions,
@@ -1129,15 +1130,29 @@ export default function ClientPage() {
     (settings?.charge_by === "style" ||
       requiresEventStyleChoice(serviceRole, offeredStyles));
 
+  // Add-ons limited to other events aren't offered for the chosen event.
+  const availableAddOns = useMemo(
+    () =>
+      addOns.filter((addOn) =>
+        isAddOnAvailableForEvent(addOn, selectedPackageId)
+      ),
+    [addOns, selectedPackageId]
+  );
+
   const stepOrder = useMemo(
     () =>
       buildStepOrder(
         showStyleStep,
-        addOns.length > 0,
+        availableAddOns.length > 0,
         settings?.booking_requests === true,
         accountRoles.length > 1
       ),
-    [showStyleStep, addOns, settings?.booking_requests, accountRoles.length]
+    [
+      showStyleStep,
+      availableAddOns,
+      settings?.booking_requests,
+      accountRoles.length,
+    ]
   );
 
   const styleText = usesLooks
@@ -1289,7 +1304,7 @@ export default function ClientPage() {
 
   const addOnOptions = useMemo(
     () =>
-      (addOns as CatalogAddOn[]).map((addOn, index) => {
+      (availableAddOns as CatalogAddOn[]).map((addOn, index) => {
         const id = normalizePackageId(addOn._id);
         return {
           id: id.length > 0 ? id : `addon-${index}`,
@@ -1298,7 +1313,7 @@ export default function ClientPage() {
           price: addOn.price,
         };
       }),
-    [addOns]
+    [availableAddOns]
   );
 
   const selectedAddOnItems = useMemo(

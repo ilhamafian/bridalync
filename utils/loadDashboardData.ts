@@ -156,6 +156,7 @@ function serializeAddOn(addOn: WithId<AddOn>): AddOnItem {
     ...(addOn.description ? { description: addOn.description } : {}),
     price: addOn.price,
     order: addOn.order,
+    ...(addOn.package_ids?.length ? { package_ids: addOn.package_ids } : {}),
   };
 }
 
@@ -323,6 +324,7 @@ export async function loadDashboardData(
         _id: toIdString(addOn._id),
         name: addOn.name,
         price: addOn.price,
+        ...(addOn.package_ids?.length ? { package_ids: addOn.package_ids } : {}),
       })),
       chargeBy,
       timeSlots,

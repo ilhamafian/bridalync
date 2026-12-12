@@ -117,6 +117,7 @@ export async function POST(req: NextRequest) {
         discountedTotalRm: data.totalRm,
         customEvent: data.customEvent,
         customAddOns: data.customAddOns,
+        enforceAddOnEvents: true,
       });
 
     // Paid + a date: the client already paid outside Bridalync. Otherwise a payment link.

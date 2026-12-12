@@ -197,6 +197,7 @@ export async function POST(req: NextRequest) {
         { ...data, pax: partyResult.pax },
         {
           enforceServiceArea: true,
+          enforceAddOnEvents: true,
           requireSessionStyle,
         }
       );
