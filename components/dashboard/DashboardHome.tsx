@@ -115,7 +115,7 @@ function ScheduleDaysSection({ days }: { days: ScheduleDay[] }) {
         {active ? formatDayHeading(active.dateKey) : "Upcoming bookings"}
       </h3>
       {slides.length === 0 ? (
-        <EmptyCard>No bookings in the next 4 days.</EmptyCard>
+        <EmptyCard>No upcoming bookings.</EmptyCard>
       ) : (
         <CardCarousel
           items={slides}

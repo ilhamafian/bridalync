@@ -86,14 +86,6 @@ function combineDateAndTime(dateValue: string | Date, time: string) {
   return base;
 }
 
-function isSameLocalDay(a: Date, b: Date) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
 export function getGreeting(now = new Date()) {
   const hour = now.getHours();
   if (hour < 12) return "Good morning";
@@ -142,19 +134,15 @@ function toScheduleLocation(
   };
 }
 
+/**
+ * Driven only by the session's date and time: a session is completed once its
+ * end time has passed, whatever its stored status says.
+ */
 export function getScheduleStatus(input: {
   now: Date;
   startsAt: Date;
   endsAt: Date;
-  bookingStatus: Booking["status"];
-  sessionStatus: Booking["sessions"][number]["status"];
 }): ScheduleStatus {
-  if (
-    input.bookingStatus === "completed" ||
-    input.sessionStatus === "completed"
-  ) {
-    return "completed";
-  }
   if (input.now.getTime() < input.startsAt.getTime()) return "upcoming";
   if (input.now.getTime() <= input.endsAt.getTime()) return "in_progress";
   return "completed";
@@ -230,8 +218,6 @@ export function flattenScheduleItems(
           now,
           startsAt,
           endsAt,
-          bookingStatus: booking.status,
-          sessionStatus: session.status,
         }),
         bookingStatus: booking.status,
         location: toScheduleLocation(session.location),
@@ -252,39 +238,47 @@ export type ScheduleDay = {
   items: ScheduleItem[];
 };
 
-/** Home shows today and the three days after it. */
+/** Home shows this many days that have bookings. */
 export const SCHEDULE_DAYS_AHEAD = 4;
 
+function toDateKey(date: Date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
 /**
- * Sessions grouped by day for today and the next days (`SCHEDULE_DAYS_AHEAD`
- * in total). Days without sessions are left out. Today keeps its finished
- * sessions so the whole day stays visible.
+ * Sessions grouped by day for the next `SCHEDULE_DAYS_AHEAD` days that have
+ * any, starting today however far apart they are. Empty days are skipped.
+ * Today keeps its finished sessions so the whole day stays visible.
  */
 export function getScheduleDays(
   items: ScheduleItem[],
   now = new Date(),
   days = SCHEDULE_DAYS_AHEAD
 ): ScheduleDay[] {
-  const result: ScheduleDay[] = [];
+  const todayKey = toDateKey(now);
+  const byDay = new Map<string, ScheduleItem[]>();
 
-  for (let offset = 0; offset < days; offset += 1) {
-    const day = startOfDay(now);
-    day.setDate(day.getDate() + offset);
+  // `items` is sorted by start time, so days and sessions come out in order.
+  for (const item of items) {
+    const key = toDateKey(new Date(item.date));
+    if (key < todayKey) continue;
 
-    const dayItems = items.filter((item) =>
-      isSameLocalDay(new Date(item.date), day)
-    );
-    if (dayItems.length === 0) continue;
-
-    const dateKey = [
-      day.getFullYear(),
-      String(day.getMonth() + 1).padStart(2, "0"),
-      String(day.getDate()).padStart(2, "0"),
-    ].join("-");
-    result.push({ dateKey, items: dayItems });
+    const dayItems = byDay.get(key);
+    if (dayItems) {
+      dayItems.push(item);
+    } else {
+      byDay.set(key, [item]);
+    }
   }
 
-  return result;
+  return Array.from(byDay, ([dateKey, dayItems]) => ({
+    dateKey,
+    items: dayItems,
+  })).slice(0, days);
 }
 
 export function getNextUpcomingBooking(
