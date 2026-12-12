@@ -60,9 +60,27 @@ export function PhoneNumberInput({
 }: PhoneNumberInputProps) {
   const resolvedCountryCode = countryCode || DEFAULT_COUNTRY_CODE;
 
+  function normalizeMobileNumber(value: string, countryCode: string) {
+    // Keep digits only
+    let digits = value.replace(/\D/g, "");
+  
+    // Remove leading zero for Malaysian numbers
+    if (countryCode === "+60" && digits.startsWith("0")) {
+      digits = digits.slice(1);
+    }
+  
+    return digits;
+  }
+
   return (
     <div className="flex gap-2">
-      <Select value={resolvedCountryCode} onValueChange={onCountryCodeChange}>
+      <Select
+        value={resolvedCountryCode}
+        onValueChange={(code) => {
+          onCountryCodeChange(code);
+          onMobileChange(normalizeMobileNumber(mobile, code));
+        }}
+      >
         <SelectTrigger
           className={cn(
             "h-10 w-30 shrink-0 data-[size=default]:h-10",
@@ -86,7 +104,11 @@ export function PhoneNumberInput({
         autoComplete="tel-national"
         placeholder={placeholder}
         value={mobile}
-        onChange={(event) => onMobileChange(event.target.value)}
+        onChange={(event) =>
+          onMobileChange(
+            normalizeMobileNumber(event.target.value, resolvedCountryCode)
+          )
+        }
         className={inputClassName}
         aria-label={mobileAriaLabel}
       />
